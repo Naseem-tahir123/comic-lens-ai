@@ -1,8 +1,0 @@
-keras-ocr==0.9.3
-tensorflow==2.15.1
-matplotlib
-opencv-python
-numpy
-ultralytics
-google-generativeai
-streamlit
