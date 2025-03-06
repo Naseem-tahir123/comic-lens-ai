@@ -10,7 +10,7 @@ from translation_matching import load_translations
 from image_processing import process_image
 
 # Google Drive fonts path (update if your path is different)
-DRIVE_FONTS_DIR = "/fonts/"
+DRIVE_FONTS_DIR = "/fonts"
 
 # Hardcoded Gemini API Key
 GEMINI_API_KEY = "AIzaSyBWYGWSokw9mUDkA2oPLRd87P__L_Vjn2Q"
