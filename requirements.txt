@@ -4,5 +4,6 @@ matplotlib
 opencv-python
 numpy
 ultralytics
+sentence-transformers
 google-generativeai
 streamlit
