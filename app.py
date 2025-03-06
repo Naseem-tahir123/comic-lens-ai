@@ -133,7 +133,7 @@ if st.button("Apply Translations") and zip_file_translate and csv_file_translate
                     process_image(
                         input_path=img_path,
                         output_path=output_path,
-                        model_path="/model/comic-text-segmenter.pt",
+                        model_path="model/comic-text-segmenter.pt",
                         font_path=font_path,
                         csv_path=csv_path,
                         api_key = GEMINI_API_KEY,
