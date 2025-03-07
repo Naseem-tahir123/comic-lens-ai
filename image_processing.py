@@ -7,9 +7,9 @@ import re
 from text_extraction import get_gemini_ocr
 from translation_matching import load_translations
 from translation_matching import find_best_match
+import streamlit as st
 
-
-api_key = "AIzaSyBWYGWSokw9mUDkA2oPLRd87P__L_Vjn2Q"
+api_key = st.secrets["GEMINI_API_KEY"]
  
 
 
