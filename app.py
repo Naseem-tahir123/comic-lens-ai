@@ -97,7 +97,7 @@ font_mapping = {
 selected_font_name = None
 available_fonts = []
 
-DRIVE_FONTS_DIR = "path/to/fonts"  # Change this to your fonts directory
+DRIVE_FONTS_DIR = "fonts"  # Change this to your fonts directory
 
 if os.path.exists(DRIVE_FONTS_DIR):
     font_files = [f for f in os.listdir(DRIVE_FONTS_DIR) if f.lower().endswith(('.ttf', '.otf'))]
