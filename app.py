@@ -55,7 +55,7 @@ if st.button("Extract Texts to CSV") and zip_file_extract:
         csv_output = os.path.join(tmp_dir, "extracted_texts.csv")
         with open(csv_output, 'w', encoding='utf-8', newline='') as f:
             writer = csv.writer(f)
-            writer.writerow(["original"])
+            writer.writerow(["original","translated"])
             for text in all_texts:
                 if text:  # Skip empty texts
                     writer.writerow([text])
