@@ -74,50 +74,50 @@ st.header("Step 2: Apply Translations")
 zip_file_translate = st.file_uploader("Upload Comic ZIP for Translation", type=["zip"], key="translate_zip")
 csv_file_translate = st.file_uploader("Upload Translated CSV", type=["csv"], key="translate_csv")
 
-# selected_font = None
-# font_files = []
-
-# if os.path.exists(DRIVE_FONTS_DIR):
-#     font_files = [f for f in os.listdir(DRIVE_FONTS_DIR)
-#                   if f.lower().endswith(('.ttf', '.otf'))]
-
-#     selected_font = st.selectbox("Select Font", font_files)
-# else:
-#     st.error("Font is not found")
-font_mapping = {
-    "Tahoma Regular": "TAHOMAB0.TTF",
-    "Tahoma Regular": "Tahoma Regular font.ttf",
-    "Times New Roman Bold Italic": "times new roman bold italic.ttf",
-    "Times New Roman Bold": "times new roman bold.ttf",
-    "Times New Roman Italic": "times new roman italic.ttf",
-    "Times New Roman": "times new roman.ttf"
-}
-
-
 selected_font = None
 font_files = []
 
-DRIVE_FONTS_DIR = "fonts"  # Change this to your fonts directory
-
 if os.path.exists(DRIVE_FONTS_DIR):
-    font_files = [f for f in os.listdir(DRIVE_FONTS_DIR) if f.lower().endswith(('.ttf', '.otf'))]
-    available_fonts = [name for name, file in font_mapping.items() if file in font_files]
+    font_files = [f for f in os.listdir(DRIVE_FONTS_DIR)
+                  if f.lower().endswith(('.ttf', '.otf'))]
 
-    # Apply CSS to control dropdown width
-    st.markdown(
-        """
-        <style>
-        div[data-baseweb="select"] {
-            width: 200px !important;  /* Adjust width as needed */
-        }
-        </style>
-        """,
-        unsafe_allow_html=True
-    )
-
-    selected_font_name = st.selectbox("Select Font",  font_files)
+    selected_font = st.selectbox("Select Font", font_files)
 else:
-    st.error("Font directory not found")
+    st.error("Font is not found")
+# font_mapping = {
+#     "Tahoma Regular": "TAHOMAB0.TTF",
+#     "Tahoma Regular": "Tahoma Regular font.ttf",
+#     "Times New Roman Bold Italic": "times new roman bold italic.ttf",
+#     "Times New Roman Bold": "times new roman bold.ttf",
+#     "Times New Roman Italic": "times new roman italic.ttf",
+#     "Times New Roman": "times new roman.ttf"
+# }
+
+
+# selected_font = None
+# font_files = []
+
+# DRIVE_FONTS_DIR = "fonts"  # Change this to your fonts directory
+
+# if os.path.exists(DRIVE_FONTS_DIR):
+#     font_files = [f for f in os.listdir(DRIVE_FONTS_DIR) if f.lower().endswith(('.ttf', '.otf'))]
+#     available_fonts = [name for name, file in font_mapping.items() if file in font_files]
+
+#     # Apply CSS to control dropdown width
+#     st.markdown(
+#         """
+#         <style>
+#         div[data-baseweb="select"] {
+#             width: 200px !important;  /* Adjust width as needed */
+#         }
+#         </style>
+#         """,
+#         unsafe_allow_html=True
+#     )
+
+#     selected_font_name = st.selectbox("Select Font",  font_files)
+# else:
+#     st.error("Font directory not found")
 
 if st.button("Apply Translations") and zip_file_translate and csv_file_translate and selected_font:
     font_path = os.path.join(DRIVE_FONTS_DIR, selected_font)
