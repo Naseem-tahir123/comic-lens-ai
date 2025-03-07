@@ -115,7 +115,7 @@ if os.path.exists(DRIVE_FONTS_DIR):
         unsafe_allow_html=True
     )
 
-    selected_font_name = st.selectbox("Select Font", available_fonts)
+    selected_font_name = st.selectbox("Select Font",  font_files)
 else:
     st.error("Font directory not found")
 
