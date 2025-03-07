@@ -15,6 +15,16 @@ DRIVE_FONTS_DIR = "fonts"
 # Hardcoded Gemini API Key
 GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"]
 
+# Font mapping for user-friendly names
+font_mapping = {
+    "Tahoma Regular": "TAHOMAB0.TTF",
+    "Tahoma Regular": "Tahoma Regular font.ttf",
+    "Times New Roman Bold Italic": "times new roman bold italic.ttf",
+    "Times New Roman Bold": "times new roman bold.ttf",
+    "Times New Roman Italic": "times new roman italic.ttf",
+    "Times New Roman": "times new roman.ttf"
+}
+
 # Streamlit App Configuration
 st.set_page_config(page_title="Comic Translation Pipeline", layout="wide")
 
@@ -39,7 +49,7 @@ if st.button("Extract Texts to CSV") and zip_file_extract:
             zip_ref.extractall(input_dir)
 
         # Load YOLO model
-        model = YOLO("model/comic-text-segmenter.pt")
+        model = YOLO("/content/comic-text-segmenter-yolov8m/comic-text-segmenter.pt")
 
         # Collect all texts
         all_texts = []
@@ -55,10 +65,10 @@ if st.button("Extract Texts to CSV") and zip_file_extract:
         csv_output = os.path.join(tmp_dir, "extracted_texts.csv")
         with open(csv_output, 'w', encoding='utf-8', newline='') as f:
             writer = csv.writer(f)
-            writer.writerow(["original","translated"])
+            writer.writerow(["original", "translated"])  # Add "translated" column header
             for text in all_texts:
                 if text:  # Skip empty texts
-                    writer.writerow([text])
+                    writer.writerow([text, ""])  # Add an empty "translated" column
 
         # Offer CSV for download
         with open(csv_output, "rb") as f:
@@ -74,53 +84,32 @@ st.header("Step 2: Apply Translations")
 zip_file_translate = st.file_uploader("Upload Comic ZIP for Translation", type=["zip"], key="translate_zip")
 csv_file_translate = st.file_uploader("Upload Translated CSV", type=["csv"], key="translate_csv")
 
-selected_font = None
-font_files = []
+selected_font_name = None
+available_fonts = []
 
 if os.path.exists(DRIVE_FONTS_DIR):
-    font_files = [f for f in os.listdir(DRIVE_FONTS_DIR)
-                  if f.lower().endswith(('.ttf', '.otf'))]
+    font_files = [f for f in os.listdir(DRIVE_FONTS_DIR) if f.lower().endswith(('.ttf', '.otf'))]
+    available_fonts = [name for name, file in font_mapping.items() if file in font_files]
 
-    selected_font = st.selectbox("Select Font", font_files)
+    # Apply CSS to control dropdown width
+    st.markdown(
+        """
+        <style>
+        div[data-baseweb="select"] {
+            width: 200px !important;  /* Adjust width as needed */
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+
+    selected_font_name = st.selectbox("Select Font", available_fonts)
 else:
-    st.error("Font is not found")
-# font_mapping = {
-#     "Tahoma Regular": "TAHOMAB0.TTF",
-#     "Tahoma Regular": "Tahoma Regular font.ttf",
-#     "Times New Roman Bold Italic": "times new roman bold italic.ttf",
-#     "Times New Roman Bold": "times new roman bold.ttf",
-#     "Times New Roman Italic": "times new roman italic.ttf",
-#     "Times New Roman": "times new roman.ttf"
-# }
+    st.error("Font directory not found")
 
-
-# selected_font = None
-# font_files = []
-
-# DRIVE_FONTS_DIR = "fonts"  # Change this to your fonts directory
-
-# if os.path.exists(DRIVE_FONTS_DIR):
-#     font_files = [f for f in os.listdir(DRIVE_FONTS_DIR) if f.lower().endswith(('.ttf', '.otf'))]
-#     available_fonts = [name for name, file in font_mapping.items() if file in font_files]
-
-#     # Apply CSS to control dropdown width
-#     st.markdown(
-#         """
-#         <style>
-#         div[data-baseweb="select"] {
-#             width: 200px !important;  /* Adjust width as needed */
-#         }
-#         </style>
-#         """,
-#         unsafe_allow_html=True
-#     )
-
-#     selected_font_name = st.selectbox("Select Font",  font_files)
-# else:
-#     st.error("Font directory not found")
-
-if st.button("Apply Translations") and zip_file_translate and csv_file_translate and selected_font:
-    font_path = os.path.join(DRIVE_FONTS_DIR, selected_font)
+if st.button("Apply Translations") and zip_file_translate and csv_file_translate and selected_font_name:
+    selected_font_file = font_mapping.get(selected_font_name)
+    font_path = os.path.join(DRIVE_FONTS_DIR, selected_font_file)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         # Save uploaded files
@@ -167,10 +156,10 @@ if st.button("Apply Translations") and zip_file_translate and csv_file_translate
                     process_image(
                         input_path=img_path,
                         output_path=output_path,
-                        model_path="model/comic-text-segmenter.pt",
+                        model_path="/content/comic-text-segmenter-yolov8m/comic-text-segmenter.pt",
                         font_path=font_path,
                         csv_path=csv_path,
-                        api_key = GEMINI_API_KEY,
+                        api_key=GEMINI_API_KEY,
                         match_threshold=0.7
                     )
                     processed_count += 1
