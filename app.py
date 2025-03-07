@@ -13,7 +13,7 @@ from image_processing import process_image
 DRIVE_FONTS_DIR = "fonts"
 
 # Hardcoded Gemini API Key
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"]
 
 # Streamlit App Configuration
 st.set_page_config(page_title="Comic Translation Pipeline", layout="wide")
