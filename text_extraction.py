@@ -6,8 +6,9 @@ import keras_ocr
 import re
 from io import BytesIO
 import google.generativeai as genai
+import streamlit as st
 
-api_key = "AIzaSyBWYGWSokw9mUDkA2oPLRd87P__L_Vjn2Q"
+api_key = st.secrets["GEMINI_API_KEY"]
 
 def preprocess_text(text):
     """Normalize text for comparison"""
