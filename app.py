@@ -49,7 +49,7 @@ if st.button("Extract Texts to CSV") and zip_file_extract:
             zip_ref.extractall(input_dir)
 
         # Load YOLO model
-        model = YOLO("/content/comic-text-segmenter-yolov8m/comic-text-segmenter.pt")
+        model = YOLO("model/comic-text-segmenter.pt")
 
         # Collect all texts
         all_texts = []
@@ -156,7 +156,7 @@ if st.button("Apply Translations") and zip_file_translate and csv_file_translate
                     process_image(
                         input_path=img_path,
                         output_path=output_path,
-                        model_path="/content/comic-text-segmenter-yolov8m/comic-text-segmenter.pt",
+                        model_path="model/comic-text-segmenter.pt",
                         font_path=font_path,
                         csv_path=csv_path,
                         api_key=GEMINI_API_KEY,
