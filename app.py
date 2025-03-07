@@ -94,8 +94,8 @@ font_mapping = {
 }
 
 
-selected_font_name = None
-available_fonts = []
+selected_font = None
+font_files = []
 
 DRIVE_FONTS_DIR = "fonts"  # Change this to your fonts directory
 
