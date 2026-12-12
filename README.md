@@ -5,6 +5,7 @@ colorFrom: red
 colorTo: blue
 sdk: streamlit
 sdk_version: 1.68.0
+python_version: 3.10
 app_file: app.py
 pinned: false
 ---
