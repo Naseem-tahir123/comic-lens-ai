@@ -113,7 +113,11 @@ OCR concurrency uses `concurrent.futures.ThreadPoolExecutor(max_workers=concurre
 | sentence-transformers | Legacy CSV matching |
 | pydantic-settings | Settings (Constitution IV) |
 | tenacity | Retry/backoff |
-| dev: pytest, ruff, pytest-cov | Tests and lint |
+| dev group: pytest, ruff, pytest-cov | Tests and lint |
+
+**Tooling:** [uv](https://docs.astral.sh/uv/) is the package manager. `backend/pyproject.toml` declares the deps
+(dev tools in `[dependency-groups] dev`), `backend/.python-version` pins Python 3.11 (TensorFlow 2.15 supports ≤ 3.11),
+and `backend/uv.lock` is committed. Use `uv sync`, `uv add`, `uv run`; never `pip install`.
 
 scikit-learn is removed. Cosine similarity becomes a single numpy expression (resolves D-15).
 
@@ -142,9 +146,9 @@ None.
 ## 10. Verification
 ```bash
 cd backend
-pip install -e ".[dev]"
-ruff check . && pytest -q                     # unit tests, no network
-pytest -q -m slow                             # real models (local, optional)
-python -m app.cli run --in ../samples --csv ../samples/translated.csv --out /tmp/out
+uv sync --locked
+uv run ruff check . && uv run pytest -q       # unit tests, no network
+uv run pytest -q -m slow                      # real models (local, optional)
+uv run python -m app.cli run --in ../samples --csv ../samples/translated.csv --out /tmp/out
 grep -rnE "streamlit|os\.environ|getenv" app/pipeline && echo FAIL || echo OK
 ```

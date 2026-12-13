@@ -5,8 +5,8 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 ## Phase 1: Setup
 - [ ] **T-001-01**: Scaffold the `backend/` project
   - FRs: FR-001-10
-  - Files: `backend/pyproject.toml`, `backend/app/__init__.py`, `backend/app/core/config.py`, `backend/app/core/logging.py`, `.gitignore` (`.env`, `data/`)
-  - Verify: `pip install -e ".[dev]"` succeeds; `python -c "from app.core.config import get_settings; print(get_settings().gemini_model)"`
+  - Files: `backend/pyproject.toml`, `backend/.python-version`, `backend/uv.lock`, `backend/app/__init__.py`, `backend/app/core/config.py`, `backend/app/core/logging.py`, `.gitignore` (`.env`, `data/`)
+  - Verify: `uv sync` succeeds; `uv run python -c "from app.core.config import get_settings; print(get_settings().gemini_model)"`
 - [ ] **T-001-02**: Spike: inspect the YOLO model output (boxes and masks, class names) on the sample pages. Record the result in the spec's Open questions and Changelog
   - FRs: FR-001-07, FR-001-11
   - Files: `.claude/specs/001-core-pipeline/spec.md`

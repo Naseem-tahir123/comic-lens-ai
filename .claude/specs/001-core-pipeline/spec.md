@@ -69,3 +69,4 @@ It must produce output equivalent to the legacy pipeline while fixing that pipel
 |---|---|
 | 2026-12-13 | Created |
 | 2026-12-13 | Approved by maintainer; implementation started on `spec/001-core-pipeline` |
+| 2026-12-13 | Plan amended: uv is the Python package manager (lockfile committed, Python 3.11) instead of pip |
