@@ -51,10 +51,12 @@ fonts/, model/   (unchanged, repo root)
 ## Remotes & branches
 - `origin`: GitHub (`Naseem-tahir123/comic-lens-ai`)
 - `hf`: Hugging Face Space (`Naseem-Tahir/comic-lens-ai`). Pushing here deploys.
-- **All rebuild work is committed to `development`** and pushed to `origin` only.
+- **Each spec is implemented on its own branch, `spec/NNN-name`, cut from `development`.** The maintainer opens the PR
+  into `development` and merges it by hand. Follow the skill `.claude/skills/spec-branch-workflow/SKILL.md`.
+- Commit every verified change as `type(scope): summary (T-NNN-XX)`. There is **no `Co-Authored-By` trailer and no AI attribution**.
+- Spec branches are pushed to `origin` only. Never open or merge PRs, and never commit directly to `development` or `main`.
 - `main` is the live Space. `development` is merged into `main` (and pushed to `hf`) only when the rebuild is
-  complete and the maintainer says so. Never commit directly to `main` or push `development` to `hf`.
-- Commit messages are concise and reference task IDs. They have no `Co-Authored-By` trailer.
+  complete and the maintainer says so.
 
 ## Secrets
 `GEMINI_API_KEY` is supplied via env (an HF Space secret, or a local `.env` that is never committed).
