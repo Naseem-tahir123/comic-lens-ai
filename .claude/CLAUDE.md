@@ -48,9 +48,13 @@ Dockerfile, .github/workflows/ci.yml
 fonts/, model/   (unchanged, repo root)
 ```
 
-## Remotes
+## Remotes & branches
 - `origin`: GitHub (`Naseem-tahir123/comic-lens-ai`)
 - `hf`: Hugging Face Space (`Naseem-Tahir/comic-lens-ai`). Pushing here deploys.
+- **All rebuild work is committed to `development`** and pushed to `origin` only.
+- `main` is the live Space. `development` is merged into `main` (and pushed to `hf`) only when the rebuild is
+  complete and the maintainer says so. Never commit directly to `main` or push `development` to `hf`.
+- Commit messages are concise and reference task IDs. They have no `Co-Authored-By` trailer.
 
 ## Secrets
 `GEMINI_API_KEY` is supplied via env (an HF Space secret, or a local `.env` that is never committed).
