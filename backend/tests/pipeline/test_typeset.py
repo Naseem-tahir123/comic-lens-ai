@@ -101,3 +101,42 @@ def test_blank_text_produces_no_lines(style, text):
 def test_whitespace_is_collapsed(style):
     result = fit_text("Hello    \n  world", BBox(0, 0, 400, 200), style)
     assert result.lines == ["Hello world"]
+
+
+# ----------------------------------------------------------------------------- typeset_page
+
+
+def test_typeset_page_draws_only_inside_boxes(style):
+    import numpy as np
+
+    from app.pipeline.typeset import typeset_page
+
+    blank = np.full((200, 300, 3), 255, dtype=np.uint8)
+    box = BBox(50, 50, 250, 150)
+    out = typeset_page(blank, [(box, "Hello world", style)])
+    ink = out.min(axis=2) < 128
+    assert ink[box.y1 : box.y2, box.x1 : box.x2].any()
+    outside = ink.copy()
+    outside[box.y1 : box.y2, box.x1 : box.x2] = False
+    assert not outside.any()
+    assert (blank == 255).all()  # input untouched
+
+
+def test_typeset_page_uses_style_color(font_path):
+    import numpy as np
+
+    from app.pipeline.typeset import typeset_page
+
+    blank = np.full((100, 200, 3), 255, dtype=np.uint8)
+    out = typeset_page(blank, [(BBox(0, 0, 200, 100), "RED", TextStyle(font_path=font_path, color="#ff0000"))])
+    reds = (out[..., 0] > 200) & (out[..., 1] < 60) & (out[..., 2] < 60)
+    assert reds.any()
+
+
+def test_typeset_page_skips_blank_text(style):
+    import numpy as np
+
+    from app.pipeline.typeset import typeset_page
+
+    blank = np.full((50, 50, 3), 255, dtype=np.uint8)
+    assert (typeset_page(blank, [(BBox(0, 0, 50, 50), "  ", style)]) == 255).all()

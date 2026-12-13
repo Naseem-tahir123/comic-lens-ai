@@ -39,7 +39,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-001-01, FR-001-05, FR-001-06 · Verify: `pytest tests/pipeline/test_ocr.py`
 - [ ] **T-001-12**: Implement `clean.py` (port of `inpaint_text`; keras-ocr behind a lock)
   - FRs: FR-001-07 · Verify: the `slow` test produces a cleaned page; manual visual check
-- [ ] **T-001-13**: Implement `typeset.py` (`fit_text` fixes, `typeset_page` with `TextStyle`)
+- [x] **T-001-13**: Implement `typeset.py` (`fit_text` fixes, `typeset_page` with `TextStyle`)
   - FRs: FR-001-08 · Verify: `pytest tests/pipeline/test_typeset.py`
 - [ ] **T-001-14**: Implement `matching.py` (batch encode, numpy cosine, immutable result)
   - FRs: FR-001-09, FR-001-10 · Verify: `pytest tests/pipeline/test_matching.py`
