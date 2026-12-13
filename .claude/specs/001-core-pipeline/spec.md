@@ -70,3 +70,4 @@ It must produce output equivalent to the legacy pipeline while fixing that pipel
 | 2026-12-13 | Created |
 | 2026-12-13 | Approved by maintainer; implementation started on `spec/001-core-pipeline` |
 | 2026-12-13 | Plan amended: uv is the Python package manager (lockfile committed, Python 3.11) instead of pip |
+| 2026-12-13 | Tasks reordered: sample pages are not yet available, so T-001-02 is deferred (it must precede T-001-12) and unit-test fixtures are synthetic |

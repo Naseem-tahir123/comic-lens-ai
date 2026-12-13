@@ -8,10 +8,12 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - Files: `backend/pyproject.toml`, `backend/.python-version`, `backend/uv.lock`, `backend/app/__init__.py`, `backend/app/core/config.py`, `backend/app/core/logging.py`, `.gitignore` (`.env`, `data/`)
   - Verify: `uv sync` succeeds; `uv run python -c "from app.core.config import get_settings; print(get_settings().gemini_model)"`
 - [ ] **T-001-02**: Spike: inspect the YOLO model output (boxes and masks, class names) on the sample pages. Record the result in the spec's Open questions and Changelog
+  - *Deferred until the maintainer supplies the sample pages. Must be done before T-001-12 (its result decides the cleaning approach).*
   - FRs: FR-001-07, FR-001-11
   - Files: `.claude/specs/001-core-pipeline/spec.md`
   - Verify: the open question is resolved with evidence (counts and a screenshot)
-- [ ] **T-001-03**: Add test fixtures and fakes (3 sample pages, `corrupt.jpg`, `sample.webp`, FakeDetector, FakeWordDetector, FakeOcrClient)
+- [ ] **T-001-03**: Add test fixtures and fakes (synthetic pages, `corrupt.jpg`, `sample.webp`, FakeDetector, FakeWordDetector, FakeOcrClient)
+  - *Unit tests use synthetic fixtures. Downscaled copies of the real sample pages are added to `tests/fixtures/samples/` when supplied (T-001-02) and used by the `slow` tests and T-001-16.*
   - FRs: none (test infrastructure)
   - Files: `backend/tests/conftest.py`, `backend/tests/fixtures/*`
   - Verify: `pytest --collect-only` lists the fixtures
