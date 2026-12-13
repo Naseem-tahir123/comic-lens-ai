@@ -70,4 +70,5 @@ It must produce output equivalent to the legacy pipeline while fixing that pipel
 | 2026-12-13 | Created |
 | 2026-12-13 | Approved by maintainer; implementation started on `spec/001-core-pipeline` |
 | 2026-12-13 | Plan amended: uv is the Python package manager (lockfile committed, Python 3.11) instead of pip |
+| 2026-12-13 | Plan contracts completed while writing the tests: `model_path`/`embedder` are passed in (pipeline reads no settings), OCR retry knobs and transient/permanent error types, row-based reading order |
 | 2026-12-13 | Tasks reordered: sample pages are not yet available, so T-001-02 is deferred (it must precede T-001-12) and unit-test fixtures are synthetic |
