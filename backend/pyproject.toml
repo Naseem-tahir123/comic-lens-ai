@@ -53,11 +53,14 @@ torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 include = ["app*"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

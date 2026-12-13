@@ -12,7 +12,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-001-07, FR-001-11
   - Files: `.claude/specs/001-core-pipeline/spec.md`
   - Verify: the open question is resolved with evidence (counts and a screenshot)
-- [ ] **T-001-03**: Add test fixtures and fakes (synthetic pages, `corrupt.jpg`, `sample.webp`, FakeDetector, FakeWordDetector, FakeOcrClient)
+- [x] **T-001-03**: Add test fixtures and fakes (synthetic pages, `corrupt.jpg`, `sample.webp`, FakeDetector, FakeWordDetector, FakeOcrClient)
   - *Unit tests use synthetic fixtures. Downscaled copies of the real sample pages are added to `tests/fixtures/samples/` when supplied (T-001-02) and used by the `slow` tests and T-001-16.*
   - FRs: none (test infrastructure)
   - Files: `backend/tests/conftest.py`, `backend/tests/fixtures/*`
