@@ -27,7 +27,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-001-05, FR-001-06 · Files: `tests/pipeline/test_ocr.py` · Verify: red
 - [x] **T-001-07** [P]: Tests for `typeset.fit_text`: no empty lines, char-break, width bound, fallback wraps
   - FRs: FR-001-08 · Files: `tests/pipeline/test_typeset.py` · Verify: red
-- [ ] **T-001-08** [P]: Tests for `matching`: no mutation, threshold 0..1, encoding fallback, single normalizer
+- [x] **T-001-08** [P]: Tests for `matching`: no mutation, threshold 0..1, encoding fallback, single normalizer
   - FRs: FR-001-09 · Files: `tests/pipeline/test_matching.py` · Verify: red
 
 ## Phase 3: Core implementation
