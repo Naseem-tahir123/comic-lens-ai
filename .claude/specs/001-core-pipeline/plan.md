@@ -94,7 +94,7 @@ class GeminiOcrClient:                            # OcrClient over google-genai
 ```
 - The pipeline never reads settings, so callers pass `model_path` (detector) and `embedder` (matching) explicitly.
   `TranslationTable` keeps a reference to the embedder that encoded its rows, so queries use the same model.
-- `GeminiOcrClient` maps SDK errors to `TransientOcrError` (HTTP 429, 5xx, timeouts) or `PermanentOcrError` (other).
+- `GeminiOcrClient` maps SDK errors to `TransientOcrError` (HTTP 429, 5xx, timeouts and dropped connections) or `PermanentOcrError` (other).
   SDK error text can echo request details, so the key is scrubbed from every message before it is raised or logged.
 - OCR concurrency uses `concurrent.futures.ThreadPoolExecutor(max_workers=concurrency)`. Retries use `tenacity`
   (exponential backoff with jitter, only on `TransientOcrError`; `backoff_base=0` disables waiting in tests).
@@ -125,6 +125,7 @@ class GeminiOcrClient:                            # OcrClient over google-genai
 | sentence-transformers | Legacy CSV matching |
 | pydantic-settings | Settings (Constitution IV) |
 | tenacity | Retry/backoff |
+| httpx2 | google-genai's HTTP transport; its `TransportError` (timeouts, dropped connections) is caught to classify OCR failures as transient |
 | dev group: pytest, ruff, pytest-cov | Tests and lint |
 
 **Tooling:** [uv](https://docs.astral.sh/uv/) is the package manager. `backend/pyproject.toml` declares the deps
