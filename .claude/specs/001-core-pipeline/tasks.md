@@ -33,7 +33,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 ## Phase 3: Core implementation
 - [x] **T-001-09**: Implement `types.py`, `image_io.py`, `text.py`
   - FRs: FR-001-04, FR-001-09 · Verify: `pytest tests/pipeline/test_image_io.py`
-- [ ] **T-001-10**: Implement `models.py` (thread-safe lazy singletons) and `detect.py`
+- [x] **T-001-10**: Implement `models.py` (thread-safe lazy singletons) and `detect.py`
   - FRs: FR-001-02, FR-001-03, FR-001-11 · Verify: `pytest tests/pipeline/test_detect.py`
 - [ ] **T-001-11**: Implement `ocr.py` (GeminiOcrClient on `google-genai`, tenacity retry, ThreadPool concurrency)
   - FRs: FR-001-01, FR-001-05, FR-001-06 · Verify: `pytest tests/pipeline/test_ocr.py`
