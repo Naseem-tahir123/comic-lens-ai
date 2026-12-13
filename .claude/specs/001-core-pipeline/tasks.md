@@ -21,7 +21,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 ## Phase 2: Tests first
 - [x] **T-001-04** [P]: Tests for `types` and `image_io`: BBox clamp/area, webp load, corrupt file raises `InvalidImageError`
   - FRs: FR-001-04 · Files: `tests/pipeline/test_image_io.py` · Verify: the tests fail (red)
-- [ ] **T-001-05** [P]: Tests for `detect`: clamping, zero-area drop, LTR/RTL order, singleton constructor count
+- [x] **T-001-05** [P]: Tests for `detect`: clamping, zero-area drop, LTR/RTL order, singleton constructor count
   - FRs: FR-001-03, FR-001-11 · Files: `tests/pipeline/test_detect.py` · Verify: red
 - [ ] **T-001-06** [P]: Tests for `ocr`: retry on 429, per-bubble error isolation, configured model ID, no key in logs
   - FRs: FR-001-05, FR-001-06 · Files: `tests/pipeline/test_ocr.py` · Verify: red
