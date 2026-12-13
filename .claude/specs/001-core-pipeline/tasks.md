@@ -19,7 +19,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - Verify: `pytest --collect-only` lists the fixtures
 
 ## Phase 2: Tests first
-- [ ] **T-001-04** [P]: Tests for `types` and `image_io`: BBox clamp/area, webp load, corrupt file raises `InvalidImageError`
+- [x] **T-001-04** [P]: Tests for `types` and `image_io`: BBox clamp/area, webp load, corrupt file raises `InvalidImageError`
   - FRs: FR-001-04 · Files: `tests/pipeline/test_image_io.py` · Verify: the tests fail (red)
 - [ ] **T-001-05** [P]: Tests for `detect`: clamping, zero-area drop, LTR/RTL order, singleton constructor count
   - FRs: FR-001-03, FR-001-11 · Files: `tests/pipeline/test_detect.py` · Verify: red
