@@ -31,7 +31,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-001-09 · Files: `tests/pipeline/test_matching.py` · Verify: red
 
 ## Phase 3: Core implementation
-- [ ] **T-001-09**: Implement `types.py`, `image_io.py`, `text.py`
+- [x] **T-001-09**: Implement `types.py`, `image_io.py`, `text.py`
   - FRs: FR-001-04, FR-001-09 · Verify: `pytest tests/pipeline/test_image_io.py`
 - [ ] **T-001-10**: Implement `models.py` (thread-safe lazy singletons) and `detect.py`
   - FRs: FR-001-02, FR-001-03, FR-001-11 · Verify: `pytest tests/pipeline/test_detect.py`
