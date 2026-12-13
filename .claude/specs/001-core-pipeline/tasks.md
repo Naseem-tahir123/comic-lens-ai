@@ -3,7 +3,7 @@
 Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 
 ## Phase 1: Setup
-- [ ] **T-001-01**: Scaffold the `backend/` project
+- [x] **T-001-01**: Scaffold the `backend/` project
   - FRs: FR-001-10
   - Files: `backend/pyproject.toml`, `backend/.python-version`, `backend/uv.lock`, `backend/app/__init__.py`, `backend/app/core/config.py`, `backend/app/core/logging.py`, `.gitignore` (`.env`, `data/`)
   - Verify: `uv sync` succeeds; `uv run python -c "from app.core.config import get_settings; print(get_settings().gemini_model)"`
