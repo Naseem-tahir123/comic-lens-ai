@@ -173,6 +173,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "google-genai" },
+    { name = "httpx2" },
     { name = "keras-ocr" },
     { name = "numpy" },
     { name = "opencv-python-headless" },
@@ -199,6 +200,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "google-genai", specifier = "==3.9.0" },
+    { name = "httpx2", specifier = "==2.18.1" },
     { name = "keras-ocr", specifier = "==0.9.3" },
     { name = "numpy", specifier = "==1.26.4" },
     { name = "opencv-python-headless", specifier = "==4.11.0.86" },

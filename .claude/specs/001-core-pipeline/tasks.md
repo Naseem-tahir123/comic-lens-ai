@@ -35,7 +35,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-001-04, FR-001-09 · Verify: `pytest tests/pipeline/test_image_io.py`
 - [x] **T-001-10**: Implement `models.py` (thread-safe lazy singletons) and `detect.py`
   - FRs: FR-001-02, FR-001-03, FR-001-11 · Verify: `pytest tests/pipeline/test_detect.py`
-- [ ] **T-001-11**: Implement `ocr.py` (GeminiOcrClient on `google-genai`, tenacity retry, ThreadPool concurrency)
+- [x] **T-001-11**: Implement `ocr.py` (GeminiOcrClient on `google-genai`, tenacity retry, ThreadPool concurrency)
   - FRs: FR-001-01, FR-001-05, FR-001-06 · Verify: `pytest tests/pipeline/test_ocr.py`
 - [ ] **T-001-12**: Implement `clean.py` (port of `inpaint_text`; keras-ocr behind a lock)
   - FRs: FR-001-07 · Verify: the `slow` test produces a cleaned page; manual visual check
