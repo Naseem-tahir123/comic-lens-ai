@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | In Progress |
 | Created | 2026-12-13 |
 | Depends on | 000 |
 | Resolves defects | D-02, D-03, D-05, D-06, D-07, D-10, D-12, D-14, D-15 |
@@ -68,3 +68,4 @@ It must produce output equivalent to the legacy pipeline while fixing that pipel
 | Date | Change |
 |---|---|
 | 2026-12-13 | Created |
+| 2026-12-13 | Approved by maintainer; implementation started on `spec/001-core-pipeline` |

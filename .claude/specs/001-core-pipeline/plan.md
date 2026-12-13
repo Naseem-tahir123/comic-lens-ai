@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Spec | [spec.md](spec.md) |
-| Status | Draft |
+| Status | Approved |
 
 ## 1. Technical approach
 Create a `backend/` Python project. The pipeline lives in `backend/app/pipeline/` as small modules of pure functions
