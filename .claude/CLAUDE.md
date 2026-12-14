@@ -58,6 +58,10 @@ fonts/, model/   (unchanged, repo root)
 - `main` is the live Space. `development` is merged into `main` (and pushed to `hf`) only when the rebuild is
   complete and the maintainer says so.
 
+## Python tooling
+**uv is the package manager.** Use `uv sync`, `uv add <pkg>` / `uv add --group dev <pkg>`, and `uv run <cmd>` from
+`backend/`. Commit `backend/uv.lock`. Never use `pip install` or a `requirements.txt` for new code.
+
 ## Secrets
 `GEMINI_API_KEY` is supplied via env (an HF Space secret, or a local `.env` that is never committed).
 Never hard-code it and never read `st.secrets` in new code.

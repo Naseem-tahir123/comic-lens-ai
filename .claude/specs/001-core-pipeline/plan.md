@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Spec | [spec.md](spec.md) |
-| Status | Draft |
+| Status | Approved |
 
 ## 1. Technical approach
 Create a `backend/` Python project. The pipeline lives in `backend/app/pipeline/` as small modules of pure functions
@@ -75,19 +75,31 @@ class MatchResult: original: str; translated: str; score: float   # score in 0..
 ## 4. Contracts
 ```python
 def load_image(src: bytes | Path) -> np.ndarray                     # raises InvalidImageError
-def detect_bubbles(img, *, conf: float, direction: str, model=None) -> list[BBox]
-def ocr_bubbles(crops: Sequence[np.ndarray], client: OcrClient, *, concurrency: int) -> list[OcrResult]
+def crop(img, box: BBox) -> np.ndarray; def save_image(img, path) -> None; def encode_jpeg(img) -> bytes
+def detect_bubbles(img, *, conf: float, direction: Literal["ltr","rtl"],
+                   model=None, model_path: Path | None = None) -> list[BBox]   # model_path -> singleton
+def ocr_bubbles(crops: Sequence[np.ndarray], client: OcrClient, *, concurrency: int,
+                max_retries: int, backoff_base: float = 1.0) -> list[OcrResult]
 def clean_page(img, bboxes: Sequence[BBox], *, word_detector=None) -> np.ndarray
 def fit_text(text: str, box: BBox, style: TextStyle) -> FitResult
 def typeset_page(clean_img, items: Sequence[tuple[BBox, str, TextStyle]]) -> np.ndarray
-def load_legacy_csv(path_or_bytes) -> TranslationTable              # encoding fallback kept
+def load_legacy_csv(src: bytes | Path, *, embedder) -> TranslationTable   # encoding fallback kept
 def find_best_match(text: str, table: TranslationTable, threshold: float) -> MatchResult | None
 
 class OcrClient(Protocol):
-    def ocr(self, jpeg_bytes: bytes) -> str: ...
+    def ocr(self, jpeg_bytes: bytes) -> str: ...   # raises TransientOcrError | PermanentOcrError
+
+class GeminiOcrClient:                            # OcrClient over google-genai
+    def __init__(self, api_key: str, model: str, client=None): ...  # client injectable for tests
 ```
-OCR concurrency uses `concurrent.futures.ThreadPoolExecutor(max_workers=concurrency)`. Retries use `tenacity`
-(exponential backoff with jitter, only on 429/5xx/timeouts).
+- The pipeline never reads settings, so callers pass `model_path` (detector) and `embedder` (matching) explicitly.
+  `TranslationTable` keeps a reference to the embedder that encoded its rows, so queries use the same model.
+- `GeminiOcrClient` maps SDK errors to `TransientOcrError` (HTTP 429, 5xx, timeouts and dropped connections) or `PermanentOcrError` (other).
+  SDK error text can echo request details, so the key is scrubbed from every message before it is raised or logged.
+- OCR concurrency uses `concurrent.futures.ThreadPoolExecutor(max_workers=concurrency)`. Retries use `tenacity`
+  (exponential backoff with jitter, only on `TransientOcrError`; `backoff_base=0` disables waiting in tests).
+- Reading order groups boxes into rows by vertical overlap, then sorts each row by x (ascending for LTR,
+  descending for RTL). Sorting by y1 alone mis-orders bubbles whose tops differ slightly within a row.
 
 ## 5. Reuse from existing code
 | Existing | New location | Changes |
@@ -113,7 +125,12 @@ OCR concurrency uses `concurrent.futures.ThreadPoolExecutor(max_workers=concurre
 | sentence-transformers | Legacy CSV matching |
 | pydantic-settings | Settings (Constitution IV) |
 | tenacity | Retry/backoff |
-| dev: pytest, ruff, pytest-cov | Tests and lint |
+| httpx2 | google-genai's HTTP transport; its `TransportError` (timeouts, dropped connections) is caught to classify OCR failures as transient |
+| dev group: pytest, ruff, pytest-cov | Tests and lint |
+
+**Tooling:** [uv](https://docs.astral.sh/uv/) is the package manager. `backend/pyproject.toml` declares the deps
+(dev tools in `[dependency-groups] dev`), `backend/.python-version` pins Python 3.11 (TensorFlow 2.15 supports ≤ 3.11),
+and `backend/uv.lock` is committed. Use `uv sync`, `uv add`, `uv run`; never `pip install`.
 
 scikit-learn is removed. Cosine similarity becomes a single numpy expression (resolves D-15).
 
@@ -142,9 +159,9 @@ None.
 ## 10. Verification
 ```bash
 cd backend
-pip install -e ".[dev]"
-ruff check . && pytest -q                     # unit tests, no network
-pytest -q -m slow                             # real models (local, optional)
-python -m app.cli run --in ../samples --csv ../samples/translated.csv --out /tmp/out
+uv sync --locked
+uv run ruff check . && uv run pytest -q       # unit tests, no network
+uv run pytest -q -m slow                      # real models (local, optional)
+uv run python -m app.cli run --in ../samples --csv ../samples/translated.csv --out /tmp/out
 grep -rnE "streamlit|os\.environ|getenv" app/pipeline && echo FAIL || echo OK
 ```

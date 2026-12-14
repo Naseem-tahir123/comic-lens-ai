@@ -18,7 +18,8 @@ COPY frontend/ ./
 RUN npm run build                      # → /web/dist
 
 # ---- stage 2: runtime ----
-FROM python:3.10-slim
+FROM python:3.11-slim
+COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /bin/uv
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 curl \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -u 1000 user
@@ -27,9 +28,11 @@ ENV HOME=/home/user PATH=/home/user/.local/bin:$PATH \
     HF_HOME=/home/user/.cache/huggingface KERAS_HOME=/home/user/.keras \
     APP_ENV=production PORT=7860
 WORKDIR /home/user/app
-COPY --chown=user backend/pyproject.toml backend/
-RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu ./backend
+ENV UV_PROJECT_ENVIRONMENT=/home/user/venv UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1 PATH=/home/user/venv/bin:$PATH
+COPY --chown=user backend/pyproject.toml backend/uv.lock backend/.python-version backend/
+RUN cd backend && uv sync --locked --no-dev --no-install-project   # CPU torch via uv index config
 COPY --chown=user backend/ backend/
+RUN cd backend && uv sync --locked --no-dev
 COPY --chown=user model/ model/
 COPY --chown=user fonts/ fonts/
 COPY --chown=user --from=web /web/dist frontend/dist
@@ -69,7 +72,7 @@ The body covers features, required secret `GEMINI_API_KEY`, optional variables (
 
 ### CI (`.github/workflows/ci.yml`)
 Jobs:
-1. **backend**: setup Python 3.10 with pip cache, then `pip install -e backend[dev]` (CPU wheels), `ruff check`, `pytest -m "not slow"`, and an OpenAPI drift check (`export_openapi | diff - frontend/openapi.json`).
+1. **backend**: `astral-sh/setup-uv` with cache, then `uv sync --locked` (CPU wheels), `uv run ruff check`, `uv run pytest -m "not slow"`, and an OpenAPI drift check (`export_openapi | diff - frontend/openapi.json`).
 2. **frontend**: setup Node 20, then `npm ci`, `typecheck`, `lint`, `test`, `build`.
 3. **docker** (needs 1 and 2): `docker build` with buildx cache (no push).
 

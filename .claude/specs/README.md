@@ -8,7 +8,7 @@ Start with [`constitution.md`](constitution.md), then the [baseline](000-baselin
 | ID | Feature | Spec | Plan | Tasks | Status | Depends on |
 |---|---|---|---|---|---|---|
 | 000 | [Baseline (as-is analysis)](000-baseline/spec.md) | ✅ | n/a | n/a | Done | n/a |
-| 001 | [Core pipeline refactor](001-core-pipeline/spec.md) | ✅ | ✅ | ✅ | Draft | 000 |
+| 001 | [Core pipeline refactor](001-core-pipeline/spec.md) | ✅ | ✅ | ✅ | In Progress | 000 |
 | 002 | [Backend API](002-backend-api/spec.md) | ✅ | ✅ | ✅ | Draft | 001 |
 | 003 | [Translation workflow](003-translation-workflow/spec.md) | ✅ | ✅ | ✅ | Draft | 002 |
 | 004 | [Frontend app](004-frontend-app/spec.md) | ✅ | ✅ | ✅ | Draft | 002 (003, 005 for later screens) |
