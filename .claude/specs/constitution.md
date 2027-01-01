@@ -4,7 +4,7 @@
 > evaluates each article below. A plan with a failing gate cannot be Approved unless the deviation is
 > justified in its "Complexity / Deviations" section.
 
-**Version:** 1.0.0 · **Ratified:** 2026-12-13
+**Version:** 1.1.0 · **Ratified:** 2026-12-13 · **Amended:** 2027-01-01
 
 ---
 
@@ -67,9 +67,22 @@
 1. Prefer the standard library and the already-chosen stack. Every new dependency is justified in its `plan.md`.
 2. No speculative abstraction. Build what the current spec requires.
 
+## Article XI: Non-destructive Page Localization
+1. The original page is never regenerated or edited by an image-generation model. Generative AI may read text (OCR)
+   and produce translated text (MT) only; page pixels come from deterministic image operations and font rendering.
+2. Every processed page preserves the original width, height, orientation and aspect ratio. No scaling, cropping,
+   padding or perspective change is applied to the full page; only thumbnails may be resized.
+3. Text editing is limited to the explicit text-safe regions attached to each bubble. Outside the union of those
+   regions, decoded output pixels MUST equal the original for lossless outputs.
+4. Balloon outlines and tails, caption borders, logos, SFX (unless explicitly selected by the user) and artwork are
+   not editable and MUST survive cleaning and rendering unchanged.
+5. A bubble without an applied translation MUST keep its original pixels under `keep_original`; original text is
+   never erased without replacement.
+
 ---
 
 ## Amendments
 | Version | Date | Change |
 |---|---|---|
 | 1.0.0 | 2026-12-13 | Initial ratification |
+| 1.1.0 | 2027-01-01 | Added Article XI: non-destructive, same-dimension, text-only page localization |

@@ -1,6 +1,7 @@
 # Secrets and local state
 .env
 data/
+samples/local/
 
 # Python
 __pycache__/
