@@ -42,7 +42,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-001-01, FR-001-05, FR-001-06 · Verify: `pytest tests/pipeline/test_ocr.py`
 - [x] **T-001-20**: Add `TextRegion`, `CanvasMismatchError`, `detect_regions()`; derive safe boxes from T-001-02 masks or conservative insets; keep `detect_bubbles()` as a compatibility wrapper; add the synthetic four-region fixture
   - FRs: FR-001-13, FR-001-14 · Verify: T-001-18 passes
-- [ ] **T-001-12**: Implement `clean.py`: mask-limited text removal inside `text_box` (local background fill, TELEA fallback only through the mask; keras-ocr behind a lock)
+- [x] **T-001-12**: Implement `clean.py`: mask-limited text removal inside `text_box` (local background fill, TELEA fallback only through the mask; keras-ocr behind a lock)
   - FRs: FR-001-07, FR-001-15 · Verify: T-001-19's cleaning tests pass; the `slow` test produces a cleaned page with unchanged borders, tails and artwork
 - [x] **T-001-13**: Implement `typeset.py` (`fit_text` fixes, `typeset_page` with `TextStyle`)
   - FRs: FR-001-08 · Verify: `pytest tests/pipeline/test_typeset.py`

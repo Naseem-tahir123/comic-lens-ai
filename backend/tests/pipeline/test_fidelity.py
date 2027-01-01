@@ -56,12 +56,16 @@ def test_cleaning_without_detected_words_is_a_noop(localization_page, fake_regio
     assert np.array_equal(cleaned, localization_page.image)
 
 
-def test_cleaning_leaves_pixels_between_glyphs_unchanged(localization_page, fake_region_detector):
+def test_cleaning_does_not_replace_the_whole_safe_box(localization_page, fake_region_detector):
     regions = detect_regions(localization_page.image, conf=0.25, direction="ltr", model=fake_region_detector)
-    cleaned = clean_page(localization_page.image, regions, word_detector=FakeWordDetector(words=[]))
-    assert np.array_equal(cleaned, localization_page.image)
-    # Text exists, so a real word detector must change something; the no-word case is deliberately identical.
-    assert not np.array_equal(clean_page(localization_page.image, regions, word_detector=FakeWordDetector()), localization_page.image)
+    cleaned = clean_page(localization_page.image, regions, word_detector=FakeWordDetector())
+    for region in regions:
+        box = region.text_box
+        before = localization_page.image[box.y1 : box.y2, box.x1 : box.x2]
+        after = cleaned[box.y1 : box.y2, box.x1 : box.x2]
+        changed = changed_pixels(before, after)
+        assert changed.any()
+        assert not changed.all(), "only glyph pixels may change, not the whole text-safe box"
 
 
 def test_render_page_clips_long_translation_to_safe_box(localization_page, fake_region_detector, font_path):
