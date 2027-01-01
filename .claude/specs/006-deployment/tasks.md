@@ -26,8 +26,8 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-006-09, FR-006-10 · Verify: a peer follows the doc from a fresh clone
 
 ## Phase 3: Cut-over
-- [ ] **T-006-09**: Full deploy of the finished app (001–005) to the Space; walk through the 004 ACs on the live URL; measure cold start (NFR-006-02)
-  - FRs: FR-006-01 … FR-006-06 · Verify: plan.md §8 passes on the live Space
+- [ ] **T-006-09**: Full deploy of the finished app (001–005) to the Space; walk through the 004 ACs on the live URL; run the sample Localize/fidelity walk (original dimensions, 4 English regions, untouched logo/borders/tail); measure cold start (NFR-006-02)
+  - FRs: FR-006-01 … FR-006-06 · Verify: plan.md §8 passes on the live Space, including the fidelity walk
 - [ ] **T-006-10**: Retire the legacy Streamlit files and root `requirements.txt` (after the parity sign-off in T-001-16 / T-005-11)
   - FRs: FR-006-09 · Verify: the repo has no `streamlit` references (`grep -r streamlit` returns only docs); CI is green; the Space is still healthy
 

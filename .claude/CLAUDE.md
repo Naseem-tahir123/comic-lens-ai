@@ -4,6 +4,11 @@ Comic Lens AI detects speech bubbles in comic pages, OCRs them, translates them,
 translated text back onto cleaned pages. It is being rebuilt from a Streamlit Space into a
 **FastAPI backend + React (Vite/TS) frontend**, deployed as a single Hugging Face **Docker** Space.
 
+**Fidelity (Constitution XI):** never regenerate a page with an image model; keep the original width/height; edit
+only inside text-safe regions (bubble text area, excluding outlines, tails, borders and logos); keep original pixels
+outside those regions for lossless outputs. The supplied reference page has 3 captions + 1 tailed balloon + a logo;
+local copies live in gitignored `samples/local/`, while CI uses a synthetic replica.
+
 ## This project uses Spec-Driven Development (SDD)
 
 All specs live in `.claude/specs/`. **Read before writing any code:**
@@ -45,7 +50,7 @@ backend/app/{main.py, core/, api/routes/, models/, schemas/, services/, pipeline
 backend/tests/
 frontend/src/{api, components, features, stores, routes}
 Dockerfile, .github/workflows/ci.yml
-fonts/, model/   (unchanged, repo root)
+fonts/, model/   (unchanged, repo root, plus the bundled OFL comic font in 005)
 ```
 
 ## Remotes & branches

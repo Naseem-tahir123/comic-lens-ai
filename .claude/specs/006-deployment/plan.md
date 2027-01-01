@@ -130,3 +130,8 @@ docker run --rm comic-lens id -u                                  # 1000
 docker run --rm --network none -e GEMINI_API_KEY=x comic-lens     # check /ready → models_loaded true
 git push hf main                                                  # then open the Space URL
 ```
+
+Live fidelity walk (T-006-09): upload the supplied sample → leave source auto/target English → Localize → download the
+rendered PNG. Confirm it has the original width and height, the four text regions are English, and the logo, caption
+borders, balloon tail and artwork outside the text-safe boxes are unchanged. Compare with the original in hold-to-compare
+mode.
