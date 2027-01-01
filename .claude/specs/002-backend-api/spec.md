@@ -9,8 +9,9 @@
 
 ## 1. Summary
 An HTTP API that turns the one-shot pipeline into a persistent, project-based workflow. Users upload a chapter once,
-and the system detects and reads every bubble and stores each one with a stable identity. Every later action (edit,
-translate, render, export) works on that stored state. Long-running work runs as background jobs that report live progress.
+the original bytes are stored untouched, and the system detects and reads every bubble and stores each one with a
+stable identity and text-safe region. Every later action (edit, translate, render, export) works on that stored state
+without changing the page dimensions. Long-running work runs as background jobs that report live progress.
 
 ## 2. User stories
 - **US-1**: As a translator, I want to upload a chapter once and come back to it, so that I never re-upload the same ZIP.
@@ -36,6 +37,9 @@ translate, render, export) works on that stored state. Long-running work runs as
 | FR-002-13 | The OpenAPI schema MUST be exportable to a file for frontend type generation. | P1 |
 | FR-002-14 | Users SHOULD be able to cancel a queued or running job. A running job stops after its current page. | P3 |
 | FR-002-15 | A failure on one page or bubble MUST NOT fail the whole job. The job ends `completed_with_errors` and lists the failed items. | P1 |
+| FR-002-16 | The uploaded page bytes MUST be stored and served unchanged as the `original` variant (original format). Page width and height are recorded from the decoded, EXIF-oriented image. `clean` and `rendered` variants MUST have exactly those width and height values; only `thumb` may be resized. | P1 |
+| FR-002-17 | Each bubble MUST persist its fidelity metadata: region kind (`speech`, `caption`, `unknown`), outer bbox, text-safe bbox, optional polygon and inferred source style. Create/edit endpoints accept these fields; a text-safe bbox outside the outer bbox or with zero area is rejected. | P1 |
+| FR-002-18 | Clean and render job units MUST enforce the canvas and region invariants. A dimension mismatch or an attempt to paint outside the text-safe area fails that page item with code `canvas_mismatch`; it is never silently scaled or cropped. | P1 |
 
 ## 4. Non-functional requirements
 | ID | Requirement |
@@ -61,6 +65,9 @@ translate, render, export) works on that stored state. Long-running work runs as
 - **AC-002-08** (FR-002-12): **Given** TTL = 1 h and a project last updated 2 h ago, **When** the cleanup task runs, **Then** the project's DB rows and files are gone.
 - **AC-002-09** (FR-002-14): **Given** a running job on a 10-page project, **When** it is cancelled, **Then** it stops after the current page with state `cancelled`.
 - **AC-002-10** (FR-002-02): **Given** 2 projects, **When** one is deleted, **Then** the list returns 1 project and the deleted project's folder no longer exists.
+- **AC-002-11** (FR-002-08, FR-002-16): **Given** an uploaded PNG page, **When** `original` is fetched, **Then** its bytes hash equals the upload, and the stored `clean`/`rendered` variants have the same width and height as the decoded page.
+- **AC-002-12** (FR-002-17): **Given** a bubble, **When** its kind and text-safe bbox are PATCHed, **Then** they persist; a safe bbox outside the outer bbox or with zero area returns 422.
+- **AC-002-13** (FR-002-18): **Given** a page whose render would change dimensions, **When** the render job runs, **Then** that page ends with a `canvas_mismatch` item error, the other pages continue, and the job ends `completed_with_errors`.
 
 ## 6. Out of scope
 - Authentication and multi-user accounts. The Space is single-tenant. A project ID acts as an unguessable capability.
@@ -75,3 +82,4 @@ translate, render, export) works on that stored state. Long-running work runs as
 | Date | Change |
 |---|---|
 | 2026-12-13 | Created |
+| 2027-01-01 | Added FR-002-16…18 and AC-002-11…13 for immutable originals, fixed dimensions, bubble safe-area metadata and `canvas_mismatch` enforcement |

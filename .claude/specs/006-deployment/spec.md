@@ -61,3 +61,4 @@ before it reaches the Space, and retire the legacy Streamlit app once parity is 
 |---|---|
 | 2026-12-13 | Created |
 | 2026-12-13 | Plan amended: Docker image and CI use uv (`uv sync --locked`) and Python 3.11, matching 001 |
+| 2027-01-01 | Verification extended with the sample page localization/fidelity walk (AC-001-10…13, AC-005-11) |

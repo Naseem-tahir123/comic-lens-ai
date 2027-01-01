@@ -23,13 +23,13 @@ or through CSV), adjust typesetting, preview the result, and export it.
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-004-01 | **Projects screen**: list projects with a thumbnail, page count, translation progress and last update. Open, rename, or delete (with confirmation). | P1 |
-| FR-004-02 | **New project**: drag-and-drop or pick a ZIP/CBZ or multiple images. Set the name, the source and target languages, and an "auto-process" toggle. Show upload progress, then the list of skipped files returned by the server. | P1 |
+| FR-004-02 | **New project**: drag-and-drop or pick a ZIP/CBZ or multiple images. Set the name, the source and target languages (source defaults to auto-detect, target defaults to English), and an "auto-process" toggle. Show upload progress, then the list of skipped files returned by the server. | P1 |
 | FR-004-03 | **Workspace layout**: a page thumbnail strip (status badge per page), a central canvas, and a right-hand panel with tabs Translate / Style / Project. Every view is reachable by URL (`/projects/:pid/pages/:pageId?bubble=:bid`). | P1 |
 | FR-004-04 | **Canvas**: zoom (wheel, fit-to-width, 100%) and pan. Draw bubble overlays numbered by reading order and colored by translation status. Click to select. Drag and resize to edit the bbox. A draw mode adds a bubble. Delete removes a bubble. Changes are persisted through the API. | P1 |
 | FR-004-05 | **Variant toggle**: switch the canvas image between original, clean and rendered (disabled with a hint when a variant is not available). Holding a key temporarily shows the original. A stale rendered image shows a "re-render" prompt. | P1 |
 | FR-004-06 | **Translate panel**: lists the current page's bubbles in order. Each shows editable OCR text, an editable translation, a status chip, approve, and re-OCR. Edits autosave (debounced) and show a saved/saving/error state. Selection stays in sync with the canvas in both directions. | P1 |
 | FR-004-07 | **Job progress**: a global job tray shows active jobs with progress bars, the current page, and per-item errors, from SSE with a polling fallback. Page badges and data refresh as pages complete. Jobs can be cancelled. | P1 |
-| FR-004-08 | **Actions**: run process, OCR, translate or render for the current page, the selected pages, or the whole project. Translate offers an "overwrite edited" option. Actions are disabled with an explanation when a prerequisite is missing (for example, OCR is not configured). | P1 |
+| FR-004-08 | **Actions**: run localize, process, OCR, translate or render for the current page, the selected pages, or the whole project. Localize is the primary one-click action (translate + clean + render into the target language). Translate offers an "overwrite edited" option. Actions are disabled with an explanation when a prerequisite is missing (for example, OCR is not configured). | P1 |
 | FR-004-09 | **CSV**: export the project CSV. Import a CSV and show the result summary. For legacy CSVs, show a review dialog of matches (with score, and select/deselect) before applying. | P2 |
 | FR-004-10 | **Export dialog**: choose the format (ZIP, CBZ, PDF) and options from spec 005, start the export, show progress, and download the result. | P2 |
 | FR-004-11 | **Style panel**: edit the selected bubble's style (font, size auto/fixed, color, stroke, alignment, line spacing) or set project defaults. Show a live preview of the bubble after a debounced single-page render. | P2 |
@@ -37,6 +37,7 @@ or through CSV), adjust typesetting, preview the result, and export it.
 | FR-004-13 | **Project tab**: edit the name, languages, untranslated policy and glossary (add, edit, remove rows). | P2 |
 | FR-004-14 | **Errors and status**: API errors appear as toasts with readable messages from the error envelope. A banner appears when the backend reports OCR or MT as not configured or the models are still loading. | P1 |
 | FR-004-15 | Users SHOULD be able to undo and redo bubble geometry and text edits within the current session (Ctrl+Z / Ctrl+Shift+Z). | P3 |
+| FR-004-16 | **Localize and verify result**: the primary Localize action runs the `localize` job, switches the canvas to the rendered variant on completion, shows the page's original `width × height` next to the result dimensions, and offers a lossless PNG download of the current rendered page. Holding the compare key still reveals the untouched original. | P1 |
 
 ## 4. Non-functional requirements
 | ID | Requirement |
@@ -57,6 +58,8 @@ or through CSV), adjust typesetting, preview the result, and export it.
 - **AC-004-07** (FR-004-14): **Given** the backend returns `ocr_configured:false`, **When** the workspace loads, **Then** a banner explains this, and the Process/OCR/Translate actions are disabled.
 - **AC-004-08** (FR-004-12): **Given** focus in the workspace (not in a text field), **When** Tab is pressed 3 times, **Then** bubble #3 is selected. PageDown moves to the next page.
 - **AC-004-09** (FR-004-01): **Given** 3 projects, **When** one is deleted with confirmation, **Then** the list shows 2 without a page reload.
+- **AC-004-10** (FR-004-16, FR-004-02): **Given** the supplied sample uploaded with source auto and target default, **When** Localize is clicked, **Then** the job completes, the canvas shows four English text regions, the dimensions shown equal the original page, hold-to-compare shows the original logo/borders/tail, and the PNG download opens with the same dimensions.
+- **AC-004-11** (FR-004-11, FR-004-16): **Given** a bubble flagged `overflow: true`, **When** the rendered page is shown, **Then** the bubble is visibly warned in Style/Translate and no text ink crosses its border or tail.
 
 ## 6. Out of scope
 - User accounts and sharing.
@@ -71,3 +74,4 @@ or through CSV), adjust typesetting, preview the result, and export it.
 | Date | Change |
 |---|---|
 | 2026-12-13 | Created |
+| 2027-01-01 | Added FR-004-16 (Localize primary action, dimension check, PNG download and original compare), English target default and AC-004-10/11 |

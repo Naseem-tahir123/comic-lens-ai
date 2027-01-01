@@ -15,7 +15,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 ## Phase 2: Projects
 - [ ] **T-004-04** [P]: Projects screen (cards, rename, delete with confirmation)
   - FRs: FR-004-01 · Verify: AC-004-09 (MSW test)
-- [ ] **T-004-05** [P]: New project screen (dropzone, fields, upload progress via XHR, skipped-files report, redirect to the workspace)
+- [ ] **T-004-05** [P]: New project screen (dropzone, fields with source=auto and target=English defaults, upload progress via XHR, skipped-files report, redirect to the workspace)
   - FRs: FR-004-02 · Verify: component test plus manual upload
 
 ## Phase 3: Workspace core
@@ -33,8 +33,8 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-004-06 · Verify: AC-004-02
 - [ ] **T-004-12**: `useJobStream` (SSE plus polling fallback) and `JobTray` (progress, errors, cancel), invalidating page queries
   - FRs: FR-004-07 · Verify: AC-004-01, AC-004-05
-- [ ] **T-004-13**: `ActionsMenu` (process/OCR/translate/render × page/selection/project, overwrite option, disabled reasons)
-  - FRs: FR-004-08 · Verify: actions start jobs; disabled when not ready
+- [ ] **T-004-13**: `ActionsMenu` (localize/process/OCR/translate/render × page/selection/project, overwrite option, disabled reasons)
+  - FRs: FR-004-08, FR-004-16 · Verify: actions start jobs; disabled when not ready
 
 ## Phase 4: Feature screens (needs 003 / 005)
 - [ ] **T-004-14** [P]: Approve page/bubble, stats in the page strip, CSV export/import, `LegacyMatchReview` dialog *(needs 003)*
@@ -45,6 +45,10 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-004-11 · Verify: changing the font updates the preview
 - [ ] **T-004-17** [P]: `ExportDialog` (format, options, progress, download) *(needs 005)*
   - FRs: FR-004-10 · Verify: the ZIP, CBZ and PDF downloads open
+- [ ] **T-004-21**: `useLocalize` + primary Localize button (job stream, auto-switch to rendered, invalidate queries, error toasts) *(needs 003)*
+  - FRs: FR-004-08, FR-004-16 · Verify: AC-004-10 (job part), AC-004-05-style polling fallback still works
+- [ ] **T-004-22**: `ResultStatus` with original/rendered dimension check, PNG download link and sample hold-to-compare QA *(needs 003 and 005 style clipping)*
+  - FRs: FR-004-16 · Verify: AC-004-10, AC-004-11
 
 ## Phase 5: Polish
 - [ ] **T-004-18**: Hotkeys and the `ShortcutsSheet`
@@ -72,3 +76,4 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 | FR-004-13 | T-004-15 |
 | FR-004-14 | T-004-02, T-004-03 |
 | FR-004-15 | T-004-19 |
+| FR-004-16 | T-004-13, T-004-21, T-004-22 |

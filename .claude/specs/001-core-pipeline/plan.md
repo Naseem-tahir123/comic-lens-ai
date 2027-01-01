@@ -11,12 +11,19 @@ operating on `numpy.ndarray` (RGB, uint8) and dataclasses. Heavy models sit behi
 singletons guarded by a `threading.Lock`. Gemini access goes through a thin `OcrClient` protocol, so tests can inject a fake.
 
 ```
-load_image ─▶ detect_bubbles ─▶ [BBox] ─┬─▶ ocr_bubbles(crops) ─▶ [OcrResult]
-                                        └─▶ clean_page(img, bboxes) ─▶ clean img
-clean img + [(BBox, text, Style)] ─▶ typeset_page ─▶ rendered img
+load_image ─▶ detect_regions ─▶ [TextRegion]
+                                  ├─▶ ocr_bubbles(crops of region.box) ─▶ [OcrResult]
+                                  ├─▶ clean_page(img, regions) ─▶ clean img (changes only mask pixels)
+                                  └─▶ render_page(clean img, [(TextRegion, text, Style)]) ─▶ rendered img
 ```
 
-The legacy files (`app.py` etc.) remain untouched until spec 006 removes them.
+`detect_bubbles` remains as a compatibility wrapper returning `[region.box for region in regions]`.
+`typeset_page` remains as a compatibility wrapper around `render_page` for callers that have only a bbox.
+
+The sample page supplied on 2027-01-01 has three caption boxes, one oval speech balloon with a tail and a logo.
+Its geometry drives the region tests: text-safe boxes exclude outlines, tails and logos. The supplied image stays in a
+gitignored `samples/local/`; CI uses a synthetic equivalent (`make_localization_page`) so no third-party comic art is
+committed. The legacy files (`app.py` etc.) remain untouched until spec 006 removes them.
 
 ## 2. File layout
 ```
@@ -29,13 +36,13 @@ backend/
       logging.py                 # logging setup, secret redaction filter
     pipeline/
       __init__.py                # public API re-exports
-      types.py                   # BBox, OcrResult, TextStyle, FitResult, InvalidImageError
+      types.py                   # BBox, TextRegion, OcrResult, TextStyle, FitResult, InvalidImageError, CanvasMismatchError
       image_io.py                # load_image(bytes|path) -> ndarray, save_image, crop
       models.py                  # get_detector(), get_word_detector(), get_embedder(): lazy singletons
-      detect.py                  # detect_bubbles(img, model=None, conf=...) -> list[BBox]
+      detect.py                  # detect_regions(img, ...) -> list[TextRegion]; detect_bubbles() compat wrapper
       ocr.py                     # OcrClient protocol, GeminiOcrClient, ocr_bubbles(), refine_ocr_text()
-      clean.py                   # clean_page(img, bboxes, word_detector=None) -> ndarray
-      typeset.py                 # fit_text(), typeset_page()
+      clean.py                   # clean_page(img, regions, word_detector=None) -> ndarray (mask-limited)
+      typeset.py                 # fit_text(), render_page() with clip, typeset_page() compat wrapper, assert_same_canvas()
       text.py                    # normalize_text() (single source, D-14)
       matching.py                # TranslationTable, load_legacy_csv(), find_best_match()
     cli.py                       # `python -m app.cli run --in DIR --csv FILE --out DIR`
@@ -52,7 +59,17 @@ class BBox: x1: int; y1: int; x2: int; y2: int; confidence: float = 1.0
     # props: width, height, area; method: clamp(w, h)
 
 @dataclass(frozen=True)
+class TextRegion:
+    box: BBox                         # outer region: selection + OCR context
+    text_box: BBox                    # safe area for erasing + drawing (excludes outline, tail, border)
+    kind: Literal["speech","caption","unknown"] = "unknown"
+    polygon: tuple[tuple[int,int], ...] | None = None   # optional outline/mask when the detector provides it
+    confidence: float = 1.0
+
+@dataclass(frozen=True)
 class OcrResult: text: str; error: str | None = None
+
+class CanvasMismatchError(ValueError): ...   # raised when an operation would change page dimensions
 
 @dataclass(frozen=True)
 class TextStyle:                 # defaults == legacy behavior
@@ -76,13 +93,16 @@ class MatchResult: original: str; translated: str; score: float   # score in 0..
 ```python
 def load_image(src: bytes | Path) -> np.ndarray                     # raises InvalidImageError
 def crop(img, box: BBox) -> np.ndarray; def save_image(img, path) -> None; def encode_jpeg(img) -> bytes
-def detect_bubbles(img, *, conf: float, direction: Literal["ltr","rtl"],
-                   model=None, model_path: Path | None = None) -> list[BBox]   # model_path -> singleton
+def detect_regions(img, *, conf: float, direction: Literal["ltr","rtl"],
+                   model=None, model_path: Path | None = None) -> list[TextRegion]
+def detect_bubbles(img, ...) -> list[BBox]                         # compatibility wrapper
 def ocr_bubbles(crops: Sequence[np.ndarray], client: OcrClient, *, concurrency: int,
                 max_retries: int, backoff_base: float = 1.0) -> list[OcrResult]
-def clean_page(img, bboxes: Sequence[BBox], *, word_detector=None) -> np.ndarray
+def clean_page(img, regions: Sequence[TextRegion], *, word_detector=None) -> np.ndarray
 def fit_text(text: str, box: BBox, style: TextStyle) -> FitResult
-def typeset_page(clean_img, items: Sequence[tuple[BBox, str, TextStyle]]) -> np.ndarray
+def render_page(clean_img, items: Sequence[tuple[TextRegion, str, TextStyle]]) -> np.ndarray
+def typeset_page(clean_img, items: Sequence[tuple[BBox, str, TextStyle]]) -> np.ndarray   # compat
+def assert_same_canvas(before: np.ndarray, after: np.ndarray) -> None   # CanvasMismatchError
 def load_legacy_csv(src: bytes | Path, *, embedder) -> TranslationTable   # encoding fallback kept
 def find_best_match(text: str, table: TranslationTable, threshold: float) -> MatchResult | None
 
@@ -92,6 +112,20 @@ class OcrClient(Protocol):
 class GeminiOcrClient:                            # OcrClient over google-genai
     def __init__(self, api_key: str, model: str, client=None): ...  # client injectable for tests
 ```
+- **Region derivation:** `detect_regions` maps each detector box to a `TextRegion`. If the detector exposes masks/polygons
+  (T-001-02), use the mask to compute the outer polygon and an eroded inner safe box that excludes thin tail regions and
+  borders. Otherwise classify rectangular vs rounded regions heuristically and inset the box. `text_box` is always
+  clamped inside `box` and has positive area; an empty safe box falls back to an inset that does not touch the outer 1 px.
+- **Mask-limited cleaning:** for each region, run the word detector on the crop, clip word polygons to `text_box`, build a
+  binary glyph mask (contrast against local background inside the word boxes, padded 2–3 px, dilated), then fill masked
+  pixels from the local background. If the background is not flat, use `cv2.inpaint` (TELEA 15) on the crop but composite
+  **only** through the mask. Pixels outside the mask (and therefore outside `text_box`) are copied from the input
+  unchanged. `clean_page` never replaces a whole crop.
+- **Canvas lock:** `render_page` verifies `before.shape == after.shape` via `assert_same_canvas`. No pipeline function
+  calls an image-generation model or resizes/crops the full page.
+- **Clipped drawing:** fit text to `text_box`; draw each item on an RGBA overlay (or equivalent mask) and composite only
+  where the overlay alpha is non-zero, restricted to `text_box`. The `overflow` flag is completed in 005; 001 guarantees
+  that ink never escapes `text_box`.
 - The pipeline never reads settings, so callers pass `model_path` (detector) and `embedder` (matching) explicitly.
   `TranslationTable` keeps a reference to the embedder that encoded its rows, so queries use the same model.
 - `GeminiOcrClient` maps SDK errors to `TransientOcrError` (HTTP 429, 5xx, timeouts and dropped connections) or `PermanentOcrError` (other).
@@ -100,16 +134,19 @@ class GeminiOcrClient:                            # OcrClient over google-genai
   (exponential backoff with jitter, only on `TransientOcrError`; `backoff_base=0` disables waiting in tests).
 - Reading order groups boxes into rows by vertical overlap, then sorts each row by x (ascending for LTR,
   descending for RTL). Sorting by y1 alone mis-orders bubbles whose tops differ slightly within a row.
+- `clean.py` is not a port of legacy whole-crop inpainting: it keeps the word-mask + TELEA fallback but composites only
+  masked pixels. The supplied sample's flat white caption/balloon interiors are filled with the estimated white; artwork
+  outside the safe boxes is never touched.
 
 ## 5. Reuse from existing code
 | Existing | New location | Changes |
 |---|---|---|
-| `text_extraction.py:57-63` clamp loop | `detect.py` | Typed `BBox`, drop zero-area boxes, reading-order sort |
+| `text_extraction.py:57-63` clamp loop | `detect.py` | Typed `BBox`/`TextRegion`, safe-area derivation, drop zero-area boxes, reading-order sort |
 | `get_gemini_ocr` `text_extraction.py:20` | `ocr.py::GeminiOcrClient` | `google-genai` SDK, model from Settings, no `print`, retry |
 | `refine_ocr_text` `text_extraction.py:41` | `ocr.py` | unchanged logic |
-| `inpaint_text` `image_processing.py:16` | `clean.py::_clean_region` | Pipeline injected; logic kept |
-| `fit_text_to_box` `image_processing.py:38` | `typeset.py::fit_text` | Fix the empty line and char-break; wrapping fallback; style-aware |
-| Draw loop `image_processing.py:97-109` | `typeset.py::typeset_page` | Uses `TextStyle` (color/stroke/align) |
+| `inpaint_text` `image_processing.py:16` | `clean.py::_clean_region` | Pipeline injected; masks clipped to `text_box`; mask-only compositing replaces whole-crop replacement |
+| `fit_text_to_box` `image_processing.py:38` | `typeset.py::fit_text` | Fix the empty line and char-break; wrapping fallback; style-aware; fits `text_box` |
+| Draw loop `image_processing.py:97-109` | `typeset.py::render_page` | Uses `TextStyle` (color/stroke/align) and clips to `text_box`; legacy signature kept as wrapper |
 | `preprocess_text` ×2 | `text.py::normalize_text` | Deduplicated |
 | `load_translations` / `find_best_match` | `matching.py` | Batch-encode rows, numpy cosine, immutable `MatchResult` |
 | `apply_median_filter` | dropped | Unused |
@@ -145,6 +182,7 @@ scikit-learn is removed. Cosine similarity becomes a single numpy expression (re
 - [x] VIII: Content-based decode in `load_image`
 - [x] IX: Parity check via the CLI (AC-001-08)
 - [x] X: Only tenacity, google-genai and pydantic-settings are new, each justified
+- [x] XI: Text edits are mask-limited to safe boxes; canvas dimensions are asserted; no image-generation model is used
 
 ## 8. Complexity / deviations
 None.
@@ -155,6 +193,9 @@ None.
 | TensorFlow 2.15 + ultralytics + torch is a heavy image (~3 GB) | Use CPU wheels. Evaluate YOLO masks (open question) so TF can be dropped later |
 | keras-ocr is not thread-safe | Guard calls with a lock. 002 uses a single worker |
 | Gemini model naming changes | Model ID lives in config; the startup check logs the model in use |
+| A word box includes a border, tail or tail tip | Clip the mask to `text_box`; safe-box derivation and AC-001-11 catch leaks |
+| A detector box is the whole bubble with no mask | Start with conservative inset; refine with the T-001-02 mask spike and user-editable safe boxes in 002 |
+| Inpainting smears flat white at caption edges | Estimate the flat interior background first; use TELEA only where the background is not uniform |
 
 ## 10. Verification
 ```bash
@@ -162,6 +203,11 @@ cd backend
 uv sync --locked
 uv run ruff check . && uv run pytest -q       # unit tests, no network
 uv run pytest -q -m slow                      # real models (local, optional)
+uv run pytest -q tests/pipeline/test_fidelity.py
 uv run python -m app.cli run --in ../samples --csv ../samples/translated.csv --out /tmp/out
 grep -rnE "streamlit|os\.environ|getenv" app/pipeline && echo FAIL || echo OK
+grep -rnE "diffusers|image_gen|generate_content.*image|images\.generate" app/pipeline && echo FAIL || echo OK
 ```
+
+Manual: run the fidelity test on the supplied page and record the four text-safe boxes, the unchanged logo, outline,
+tail and artwork, and the identical decoded dimensions.

@@ -25,6 +25,23 @@ Start with [`constitution.md`](constitution.md), then the [baseline](000-baselin
 ```
 Ship the 006 skeleton (Dockerfile + `/api/health`) right after 002 so the HF Space stays deployable throughout.
 
+## Non-destructive localization (Constitution XI)
+
+The product edits text; it never regenerates a page. The cross-cutting requirements added on 2027-01-01 are:
+
+| Invariant | Requirements |
+|---|---|
+| Text regions have an inner text-safe area that excludes outlines, borders and balloon tails | FR-001-13, FR-002-17 |
+| No image-generation model; output page keeps the original width and height | FR-001-14, FR-002-16, FR-002-18, FR-005-12 |
+| Only pixels inside text-safe areas may change; artwork, logos, borders and tails stay identical | FR-001-07, FR-001-15, FR-005-12 (NFR-001-05, NFR-005-04) |
+| Text is clipped to the safe area; source lettering style is matched by default | FR-001-16, FR-005-08, FR-005-10, FR-005-11 |
+| Untranslated or failed bubbles keep their original pixels under `keep_original` | FR-003-07, FR-003-13 |
+| One-click path from upload to English (default) rendered page | FR-003-12, FR-003-13, FR-004-08, FR-004-16 |
+
+The supplied reference page has three caption boxes, one oval speech balloon with a tail and a logo that must not be
+edited. It is kept locally in gitignored `samples/local/`; CI uses a synthetic equivalent so third-party art is not
+committed. The reference applies to AC-001-10…13, AC-003-11/12, AC-004-10/11 and AC-005-09…12.
+
 ## The SDD loop
 
 ```
@@ -46,6 +63,17 @@ Ship the 006 skeleton (Dockerfile + `/api/health`) right after 002 so the HF Spa
 | `[P]` | Task can run in parallel with adjacent `[P]` tasks | |
 
 Requirement keywords follow RFC 2119 (**MUST**, **SHOULD**, **MAY**).
+
+## Constitution XI amendments (2027-01-01)
+
+Constitution version 1.1.0 adds Article XI. It applies to every plan's gates:
+
+- 001: regions/safe boxes, canvas lock, mask-limited cleaning, clipped rendering.
+- 002: untouched original bytes, dimension checks, bubble fidelity metadata, `canvas_mismatch`.
+- 003: English target default, source auto-detect, `localize` job, `keep_original` on failure.
+- 004: primary Localize action, result dimension check, PNG download, original comparison.
+- 005: source-style inference, bundled OFL comic font, lossless PNG default export.
+- 006: live fidelity walkthrough on the sample page.
 
 ## Defect → requirement traceability
 
