@@ -54,7 +54,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 ## Phase 4: Integration & polish
 - [x] **T-001-15**: Add the CLI `app.cli run` (full pipeline, legacy CSV matching) and a `slow` end-to-end test using `samples/local/` when present
   - FRs: FR-001-12, FR-001-14 · Files: `backend/app/cli.py`, `tests/test_cli.py` · Verify: the CLI writes same-dimension output images for the samples
-- [ ] **T-001-16**: Parity/fidelity check on the supplied sample: four regions, unchanged logo/borders/tail/artwork outside safe boxes; record before/after images in the PR (local files only)
+- [x] **T-001-16**: Parity/fidelity check on the supplied sample: four regions, unchanged logo/borders/tail/artwork outside safe boxes; record before/after images in the PR (local files only)
   - FRs: FR-001-07, FR-001-12, FR-001-13, FR-001-15 · Verify: AC-001-08 and AC-001-10…13 are signed off
 - [ ] **T-001-17**: Static checks: ruff clean, grep guards for framework/env imports and image-generation calls in `pipeline/`, coverage ≥ 80% for `pipeline/`
   - FRs: FR-001-02, FR-001-14 · Verify: the Verification block in plan.md passes

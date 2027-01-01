@@ -20,6 +20,12 @@ MASK_EROSION_ITERATIONS = 2
 # Conservative inset used when a detector supplies boxes but no masks.
 FALLBACK_INSET_RATIO = 0.08
 FALLBACK_MIN_INSET = 2
+# Padding around detected glyph pixels when the mask follows text lines rather than a filled bubble interior.
+GLYPH_BOUNDS_PADDING = 2
+GLYPH_CONTRAST_THRESHOLD = 35.0
+MIN_GLYPH_PIXELS = 2
+MAX_GLYPH_HEIGHT_FACTOR = 2.0
+BOUNDARY_GLYPH_MIN_FILL = 0.15
 
 
 def _reading_order(
@@ -100,7 +106,66 @@ def _classify_mask(component: np.ndarray) -> RegionKind:
     return "unknown"
 
 
-def _region_from_mask(box: BBox, confidence: float, full_mask: np.ndarray) -> TextRegion:
+def _glyph_bounding_box(img: np.ndarray, box: BBox, component: np.ndarray) -> tuple[int, int, int, int] | None:
+    """Return a local `(x1, y1, x2, y2)` around high-contrast glyphs inside a mask component.
+
+    Some detectors produce masks that follow text-line silhouettes rather than a filled balloon interior. In that case
+    the largest inscribed rectangle cuts through the outer text lines, so the safe box is fitted to the high-contrast
+    glyph components instead. Elongated artwork or tail strokes touching the mask boundary, and components much taller
+    than the median glyph height, are ignored. Padding is clamped to the component bounds. Returns ``None`` when no
+    clear glyph contrast is found.
+    """
+    crop = img[box.y1 : box.y2, box.x1 : box.x2]
+    mask_bool = component.astype(bool)
+    if crop.size == 0 or not mask_bool.any():
+        return None
+    gray = crop.astype(np.float32).mean(axis=2)
+    values = gray[mask_bool]
+    background = float(np.median(values))
+    spread = float(np.median(np.abs(values - background)))
+    glyph = (mask_bool & (np.abs(gray - background) >= max(GLYPH_CONTRAST_THRESHOLD, 4.0 * spread))).astype(
+        np.uint8
+    )
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(glyph, connectivity=8)
+    if count <= 1:
+        return None
+
+    boundary = mask_bool & ~cv2.erode(component, np.ones((3, 3), np.uint8), iterations=1).astype(bool)
+    candidates: list[tuple[int, int, int, int]] = []
+    for index in range(1, count):
+        area = int(stats[index, cv2.CC_STAT_AREA])
+        width = int(stats[index, cv2.CC_STAT_WIDTH])
+        height = int(stats[index, cv2.CC_STAT_HEIGHT])
+        if area >= MIN_GLYPH_PIXELS:
+            candidates.append((index, area, width, height))
+    if not candidates:
+        return None
+
+    median_height = float(np.median([height for _, _, _, height in candidates]))
+    keep = np.zeros_like(glyph)
+    for index, area, width, height in candidates:
+        if height > MAX_GLYPH_HEIGHT_FACTOR * median_height:
+            continue
+        part = labels == index
+        if (part & boundary).any() and area / float(width * height) < BOUNDARY_GLYPH_MIN_FILL:
+            continue
+        keep[part] = 1
+    ys, xs = np.nonzero(keep)
+    if len(xs) < MIN_GLYPH_PIXELS:
+        return None
+
+    component_ys, component_xs = np.nonzero(mask_bool)
+    cx1, cx2 = int(component_xs.min()), int(component_xs.max()) + 1
+    cy1, cy2 = int(component_ys.min()), int(component_ys.max()) + 1
+    return (
+        max(cx1, int(xs.min()) - GLYPH_BOUNDS_PADDING),
+        max(cy1, int(ys.min()) - GLYPH_BOUNDS_PADDING),
+        min(cx2, int(xs.max()) + 1 + GLYPH_BOUNDS_PADDING),
+        min(cy2, int(ys.max()) + 1 + GLYPH_BOUNDS_PADDING),
+    )
+
+
+def _region_from_mask(img: np.ndarray, box: BBox, confidence: float, full_mask: np.ndarray) -> TextRegion:
     """Derive polygon, kind and text-safe rectangle from a full-image boolean mask."""
     local = full_mask[box.y1 : box.y2, box.x1 : box.x2].astype(np.uint8)
     if local.size == 0 or not local.any():
@@ -124,10 +189,19 @@ def _region_from_mask(box: BBox, confidence: float, full_mask: np.ndarray) -> Te
     kernel = np.ones((3, 3), np.uint8)
     eroded = cv2.erode(component, kernel, iterations=MASK_EROSION_ITERATIONS)
     rect = _largest_inscribed_rect(eroded.astype(bool))
+    glyph = _glyph_bounding_box(img, box, component)
     if rect is None:
-        text_box = _inset_text_box(box)
+        if glyph is None:
+            text_box = _inset_text_box(box)
+        else:
+            gx1, gy1, gx2, gy2 = glyph
+            text_box = BBox(box.x1 + gx1, box.y1 + gy1, box.x1 + gx2, box.y1 + gy2, confidence)
     else:
         rx1, ry1, rx2, ry2 = rect
+        if glyph is not None:
+            gx1, gy1, gx2, gy2 = glyph
+            if rx1 > gx1 or ry1 > gy1 or rx2 < gx2 or ry2 < gy2:
+                rx1, ry1, rx2, ry2 = gx1, gy1, gx2, gy2
         text_box = BBox(box.x1 + rx1, box.y1 + ry1, box.x1 + rx2, box.y1 + ry2, confidence)
 
     return TextRegion(
@@ -208,7 +282,7 @@ def detect_regions(
         confidence = float(value)
         full_mask = masks[index] >= 0.5 if masks is not None and index < len(masks) else None
         if full_mask is not None:
-            regions.append(_region_from_mask(box, confidence, full_mask))
+            regions.append(_region_from_mask(img, box, confidence, full_mask))
         else:
             regions.append(_maskless_region(box, confidence))
     return _reading_order(regions, lambda region: region.box, direction)

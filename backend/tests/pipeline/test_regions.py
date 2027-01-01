@@ -95,6 +95,30 @@ def test_detect_bubbles_is_a_region_wrapper(localization_page, fake_region_detec
     assert boxes == [r.box for r in regions]
 
 
+def test_text_shaped_mask_safe_box_covers_glyphs_outside_largest_rectangle():
+    from app.pipeline.detect import detect_regions
+    from tests.conftest import FakeDetector
+
+    image = np.full((160, 220, 3), 255, dtype=np.uint8)
+    mask = np.zeros((160, 220), dtype=bool)
+    mask[20:38, 30:190] = True  # wide top text band
+    mask[38:140, 75:145] = True  # narrower lower stem (largest inscribed rectangle)
+    image[24:30, 40:180] = 0  # glyphs extend outside the stem rectangle into the top band
+    image[60:68, 85:135] = 0
+    image[90:98, 85:135] = 0
+    detector = FakeDetector([(20.0, 15.0, 200.0, 145.0, 0.9)], masks=[mask.astype(np.float32)])
+
+    region = detect_regions(image, conf=0.25, direction="ltr", model=detector)[0]
+    assert region.text_box.x1 <= 40
+    assert region.text_box.x2 >= 180
+    assert region.text_box.y1 <= 24
+    assert region.text_box.y2 >= 98
+    assert region.text_box.x1 >= region.box.x1
+    assert region.text_box.x2 <= region.box.x2
+    assert region.text_box.y1 >= region.box.y1
+    assert region.text_box.y2 <= region.box.y2
+
+
 def test_assert_same_canvas_rejects_dimension_changes():
     from app.pipeline.typeset import assert_same_canvas
 

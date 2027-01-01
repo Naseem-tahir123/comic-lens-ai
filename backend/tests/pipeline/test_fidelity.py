@@ -107,6 +107,56 @@ def test_clean_then_render_preserves_everything_outside_safe_boxes(localization_
     assert rendered.shape == original.shape
 
 
+@pytest.mark.slow
+def test_reference_sample_cleaning_and_rendering_preserve_artwork(font_path):
+    from app.core.config import REPO_ROOT
+
+    sample = REPO_ROOT / "samples" / "local" / "02-404.jpg"
+    model_path = REPO_ROOT / "model" / "comic-text-segmenter.pt"
+    if not sample.exists() or not model_path.exists():
+        pytest.skip("local reference sample or detector model is not present")
+
+    original = load_image(sample)
+    regions = detect_regions(original, conf=0.25, direction="ltr", model_path=model_path)
+    assert len(regions) == 4
+    assert sorted(region.kind for region in regions) == ["caption", "caption", "caption", "speech"]
+    logo = (15, 10, 100, 85)
+    for region in regions:
+        box = region.text_box
+        assert box.x1 >= region.box.x1 and box.y1 >= region.box.y1
+        assert box.x2 <= region.box.x2 and box.y2 <= region.box.y2
+        assert not (box.x1 < logo[2] and box.x2 > logo[0] and box.y1 < logo[3] and box.y2 > logo[1])
+
+    allowed = np.zeros(original.shape[:2], dtype=bool)
+    for region in regions:
+        box = region.text_box
+        allowed[box.y1 : box.y2, box.x1 : box.x2] = True
+
+    cleaned = clean_page(original, regions)  # real keras-ocr word detector
+    assert cleaned.shape == original.shape
+    assert np.array_equal(original, load_image(sample)), "clean_page must not mutate its input"
+    changed_clean = changed_pixels(original, cleaned)
+    assert changed_clean.any()
+    assert not (changed_clean & ~allowed).any()
+    for region in regions:
+        if region.kind == "caption":
+            box = region.text_box
+            assert not (cleaned[box.y1 : box.y2, box.x1 : box.x2].mean(axis=2) < 120).any()
+
+    style = TextStyle(font_path=font_path)
+    rendered = render_page(
+        cleaned,
+        [
+            (region, "A LONG TRANSLATION THAT MUST STAY INSIDE THE TEXT-SAFE AREA " * 2, style)
+            for region in regions
+        ],
+    )
+    assert rendered.shape == original.shape
+    changed_render = changed_pixels(original, rendered)
+    assert changed_render.any()
+    assert not (changed_render & ~allowed).any()
+
+
 @pytest.mark.parametrize("kind", ["jpg", "png", "webp"])
 def test_image_formats_keep_dimensions_through_clean_and_render(image_files, font_path, kind):
     image = load_image(image_files[kind])
