@@ -47,7 +47,9 @@ def test_cleaning_changes_only_text_safe_boxes(localization_page, fake_region_de
     lx1, ly1, lx2, ly2 = localization_page.logo_box
     assert np.array_equal(cleaned[ly1:ly2, lx1:lx2], original[ly1:ly2, lx1:lx2])
     tail_x, tail_y = localization_page.tail_polygon[1]
-    assert np.array_equal(cleaned[tail_y - 2 : tail_y + 2, tail_x - 2 : tail_x + 2], original[tail_y - 2 : tail_y + 2, tail_x - 2 : tail_x + 2])
+    tail_before = original[tail_y - 2 : tail_y + 2, tail_x - 2 : tail_x + 2]
+    tail_after = cleaned[tail_y - 2 : tail_y + 2, tail_x - 2 : tail_x + 2]
+    assert np.array_equal(tail_before, tail_after)
 
 
 def test_cleaning_without_detected_words_is_a_noop(localization_page, fake_region_detector):

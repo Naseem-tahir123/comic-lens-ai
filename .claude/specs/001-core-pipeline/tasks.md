@@ -48,7 +48,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-001-08 · Verify: `pytest tests/pipeline/test_typeset.py`
 - [x] **T-001-14**: Implement `matching.py` (batch encode, numpy cosine, immutable result)
   - FRs: FR-001-09, FR-001-10 · Verify: `pytest tests/pipeline/test_matching.py`
-- [ ] **T-001-21**: Implement `render_page()` with clipping to `text_box`, `assert_same_canvas()`, and keep `typeset_page()` as a compatibility wrapper
+- [x] **T-001-21**: Implement `render_page()` with clipping to `text_box`, `assert_same_canvas()`, and keep `typeset_page()` as a compatibility wrapper
   - FRs: FR-001-08, FR-001-14, FR-001-16 · Verify: T-001-19's rendering tests pass; existing typeset tests still pass
 
 ## Phase 4: Integration & polish
