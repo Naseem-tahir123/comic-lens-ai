@@ -30,7 +30,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-001-09 · Files: `tests/pipeline/test_matching.py` · Verify: red
 - [x] **T-001-18** [P]: Tests for `TextRegion`: synthetic four-region page and sample geometry (three captions + one tailed balloon + logo excluded), safe-box containment, `CanvasMismatchError`
   - FRs: FR-001-13, FR-001-14 · Files: `tests/pipeline/test_regions.py`, `tests/conftest.py` · Verify: red
-- [ ] **T-001-19** [P]: Fidelity tests: cleaning changes no pixel outside safe boxes and no border/tail pixel; long translations draw no ink outside the safe box; PNG/JPEG/WebP preserve dimensions
+- [x] **T-001-19** [P]: Fidelity tests: cleaning changes no pixel outside safe boxes and no border/tail pixel; long translations draw no ink outside the safe box; PNG/JPEG/WebP preserve dimensions
   - FRs: FR-001-07, FR-001-14, FR-001-15, FR-001-16 · Files: `tests/pipeline/test_fidelity.py` · Verify: red
 
 ## Phase 3: Core implementation
