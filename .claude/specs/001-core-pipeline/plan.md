@@ -188,6 +188,12 @@ scikit-learn is removed. Cosine similarity becomes a single numpy expression (re
 - **Safe box from a mask:** use the largest axis-aligned rectangle wholly inside the eroded region mask, not the
   bounding box of the eroded mask (an oval's bbox includes corners outside the balloon). A maskless detector falls back
   to a conservative inset; only boxes too small to inset positively use their own bounds.
+- **Text-shaped detection masks:** when the mask follows text-line silhouettes instead of filling the bubble interior,
+  the largest inscribed rectangle can cut off outer text lines (observed on the reference page's oval balloon). If the
+  inscribed rectangle does not contain the contrast-selected glyph bounds, fit `text_box` to the glyph bounds padded by
+  2 px and clamped to the component bounds, ignoring elongated boundary-touching strokes and height outliers. Cleaning
+  still composites only through word-level glyph masks and rendering stays inside `text_box`, so outlines, borders,
+  tails and artwork remain bit-identical.
 - **Ink-aware fitting:** `fit_text` measures each line's actual ink bbox including stroke width, so fitting and
   rendering agree about how much space text occupies.
 - **Lossless CLI output:** the CLI writes `out/<stem>.png` regardless of input format. Re-encoding JPEG/WebP would
