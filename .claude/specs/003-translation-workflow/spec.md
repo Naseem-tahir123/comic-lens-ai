@@ -34,6 +34,8 @@ the fragile re-OCR-and-match step disappears.
 | FR-003-09 | Machine translation MUST send all bubbles of a page in one request, in reading order, with their IDs, so that the model has dialogue context. It MUST parse a structured (JSON) response keyed by bubble ID, and MUST retry or fall back per bubble when the response is missing or malformed. | P1 |
 | FR-003-10 | Translation progress counts (by status) MUST be available per page and per project. | P2 |
 | FR-003-11 | Machine translation MUST run as a background job with the progress semantics of spec 002. | P1 |
+| FR-003-12 | Target language MUST default to English (`en`) when the project has none; source language MAY be unset, in which case translation auto-detects it and persists the detected code. Explicit source/target values are never overwritten. | P1 |
+| FR-003-13 | A `localize` job MUST take a project or page set from upload/OCR state to translated rendered pages in one run: detect missing bubbles → OCR missing text → machine-translate eligible bubbles → clean → render. It uses the existing per-bubble skip/overwrite rules, `keep_original` for failures/untranslated bubbles, the 002 job progress semantics, and never calls image generation. | P1 |
 
 ## 4. Non-functional requirements
 | ID | Requirement |
@@ -52,6 +54,9 @@ the fragile re-OCR-and-match step disappears.
 - **AC-003-07** (FR-003-07): **Given** a bubble with no translation and policy `keep_original`, **When** the page is rendered, **Then** that bubble's pixels equal the original image's pixels.
 - **AC-003-08** (FR-003-08): **Given** the glossary `Kaito → Kaito` (keep) and `nakama → crew`, **When** MT runs, **Then** the request prompt contains the glossary entries.
 - **AC-003-09** (FR-003-02, FR-003-10): **Given** a page with 4 bubbles, **When** 1 is edited and 1 approved, **Then** the page stats show `{untranslated:2, edited:1, approved:1}`.
+- **AC-003-10** (FR-003-12): **Given** a new project with source and target unset, **When** machine translation runs with a mocked detector reporting `it`, **Then** the target is `en`, the project records source `it`, and the request never asks for a different target.
+- **AC-003-11** (FR-003-11, FR-003-13): **Given** a sample-like page with 3 caption bubbles and 1 tailed speech bubble and a mocked OCR/MT client, **When** the `localize` job runs, **Then** all 4 bubbles end translated and the rendered page has the original dimensions and English text without re-running OCR at render time.
+- **AC-003-12** (FR-003-13): **Given** the same page and `keep_original`, **When** MT fails for one bubble, **Then** that bubble's pixels equal the original, the other 3 are translated and rendered, and the job ends `completed_with_errors` with one item error.
 
 ## 6. Out of scope
 - Other MT providers (DeepL, OpenAI). The design keeps a `Translator` protocol so they can be added later.
@@ -66,3 +71,4 @@ the fragile re-OCR-and-match step disappears.
 | Date | Change |
 |---|---|
 | 2026-12-13 | Created |
+| 2027-01-01 | Added English target default/source auto-detection (FR-003-12) and the one-click `localize` job (FR-003-13), with sample fidelity and partial-failure acceptance criteria |

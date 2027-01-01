@@ -18,6 +18,13 @@
   so the apply step uses exactly the previewed matches.
 - **Render policy**: `processing.render` (002) filters bubbles. Under `keep_original`, untranslated bubbles are excluded
   both from cleaning (the clean image is composited per bubble from the original) and from typesetting.
+- **Language defaults**: `Project.target_lang` defaults to `en`; `source_lang` remains nullable. The MT response schema
+  adds `detected_source_lang` (or an equivalent field); when source is unset the service persists the detected code.
+- **One-click localize**: `localize` (job kind reserved in 002) is executed by `services/translation.py` using the
+  existing per-page units: detect missing bubbles, OCR missing text, machine-translate eligible bubbles, clean and render
+  pages. It reuses `JobRunner`, never runs OCR during the render step, never calls an image-generation model, and applies
+  `keep_original` when a bubble still has no translation after per-bubble retry/failure. Its page-level result is the
+  same rendered PNG variant produced by 002/005 (original width and height).
 
 ## 2. File layout
 ```
@@ -32,14 +39,17 @@ backend/tests/{pipeline/test_translate.py, api/test_translation.py, api/test_csv
 ```
 
 ## 3. Data model changes
-- `Project`: add `untranslated_policy: keep_original|blank = keep_original`. `source_lang` and `target_lang` already exist.
+- `Project`: add `untranslated_policy: keep_original|blank = keep_original`. `source_lang` and `target_lang` already exist; `target_lang` defaults to `"en"` when absent.
 - `GlossaryEntry(id, project_id→, source, target, note?)`
 - The `Bubble.translation_status` enum already exists from 002. The status rules live in `services/bubbles.py::apply_translation_edit`.
+- `Job.kind` includes `localize` (reserved in 002). The localize handler lives in `services/translation.py` but calls the
+  same detect/OCR/clean/render units as separate jobs, so each step stays individually addressable.
 
 ## 4. API contract
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | POST | `/projects/{pid}/jobs` | `{kind:"translate", page_ids?, bubble_ids?, options:{overwrite?:bool}}` | `JobOut` 202 |
+| POST | `/projects/{pid}/jobs` | `{kind:"localize", page_ids?, options:{overwrite?:bool}}` | `JobOut` 202 (defined in 002, executed here) |
 | GET | `/projects/{pid}/translation/stats` | n/a | `{project:{…counts}, pages:{page_id:{…counts}}}` |
 | POST | `/pages/{page_id}/approve` | n/a | `PageDetail` (all translated bubbles → approved) |
 | GET | `/projects/{pid}/translations.csv` | n/a | `text/csv` attachment |
@@ -50,13 +60,16 @@ backend/tests/{pipeline/test_translate.py, api/test_translation.py, api/test_csv
 
 **MT prompt outline:** system: "You are a professional comic translator…keep it short enough to fit speech
 bubbles…preserve tone, SFX style…apply the glossary strictly." User: JSON `{source_lang, target_lang, glossary[], bubbles:[{id, text}]}`.
+The structured response includes the translations keyed by bubble ID and, when `source_lang` is `auto`/unset, the
+detected source language.
 
 ## 5. Reuse
 | Existing | New use |
 |---|---|
 | `pipeline/matching.py` (001, from `translation_matching.py`) | Legacy CSV import matching only |
 | `pipeline/ocr.py` client setup and retry policy | Shared Gemini client factory in `pipeline/gemini.py` (extracted here) |
-| `JobRunner` (002) | `translate` job kind |
+| `JobRunner` (002) | `translate` and `localize` job kinds; localize composes the 002 page units in order |
+| `processing.render` (002) | Final step of `localize`; applies `keep_original`, uses stored translations only |
 
 ## 6. Dependencies
 None new.
@@ -72,6 +85,7 @@ None new.
 - [x] VIII: CSV size limit (5 MB) and row limit
 - [x] IX: The `blank` policy reproduces the legacy output; legacy CSVs are still importable
 - [x] X: No new dependencies
+- [x] XI: MT is text-only; `localize` renders through the 001 masked pipeline; untranslated/failed bubbles stay original under `keep_original`; no image-generation call exists
 
 ## 8. Complexity / deviations
 The import-token cache is in-memory, so it is lost on restart. This is acceptable: the user simply re-uploads for a new preview.
@@ -80,7 +94,9 @@ The import-token cache is in-memory, so it is lost on restart. This is acceptabl
 | Risk | Mitigation |
 |---|---|
 | The LLM returns invalid JSON or drops IDs | Schema-constrained output, a strict parser, and per-bubble retry (FR-003-09) |
-| Translations too long for bubbles | Prompt asks for brevity; 005 auto-fit; the user can edit |
+| Translations too long for bubbles | Prompt asks for brevity; 005 auto-fit; the user can edit; 001 clips inside the text-safe box |
+| `localize` duplicates orchestration of separate jobs | Implement it by invoking the same per-page unit functions, not a second pipeline; keep each separate job available |
+| A failed bubble is erased without a translation | Apply `keep_original` after per-bubble retries/failures; AC-003-12 diffs the failed bubble pixels against the original |
 | Excel mangles UTF-8 | BOM on export; import accepts files with or without a BOM, plus cp1252/latin-1 fallback (reused from legacy) |
 
 ## 10. Verification
@@ -88,3 +104,4 @@ The import-token cache is in-memory, so it is lost on restart. This is acceptabl
 cd backend && pytest -q tests/pipeline/test_translate.py tests/api/test_translation.py tests/api/test_csv_io.py
 ```
 Manual: create a project → `translate` job → export CSV → edit 2 rows in a spreadsheet → import → confirm 2 updates → render → bubbles without a translation keep the original text.
+Manual localize: upload the supplied sample, leave target unset (expect `en`), run `localize`, confirm 4 text regions are English, dimensions are unchanged, and a failed bubble leaves its original pixels untouched.

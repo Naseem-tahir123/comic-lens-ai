@@ -20,6 +20,12 @@
   `GET /jobs/{id}`. On page-complete events it invalidates `['page',id]` and `['project',pid]`.
 - **UI kit**: Tailwind CSS + shadcn/ui (Radix primitives, so accessible by default), `sonner` toasts, `lucide-react` icons.
   Light and dark themes come from CSS variables.
+- **Localize flow**: `ActionsMenu` makes Localize the primary action. It starts `POST /projects/{pid}/jobs` with
+  `{kind:"localize", page_ids?}` (target defaults to `en` from the project), watches it with `useJobStream`, then
+  invalidates the page query and switches the canvas to `rendered`. A small `ResultStatus` in the toolbar shows
+  `original W×H → rendered W×H` (fetched from page metadata) and a “Download PNG” link to the `rendered` variant.
+  The existing hold-Space compare behavior shows the original; no client-side image generation or canvas text editing
+  for the exported result is added. New-project defaults are source `auto`, target `en`.
 
 ## 2. File layout
 ```
@@ -33,7 +39,7 @@ frontend/
     components/ ui/ (shadcn)  JobTray.tsx  ReadinessBanner.tsx  ConfirmDialog.tsx  FileDropzone.tsx
     features/
       projects/  ProjectsPage.tsx  ProjectCard.tsx  NewProjectPage.tsx
-      workspace/ WorkspacePage.tsx  PageStrip.tsx  Toolbar.tsx  VariantToggle.tsx  ActionsMenu.tsx
+      workspace/ WorkspacePage.tsx  PageStrip.tsx  Toolbar.tsx  VariantToggle.tsx  ActionsMenu.tsx  ResultStatus.tsx
       canvas/    PageCanvas.tsx  BubbleOverlay.tsx  DrawTool.tsx  coords.ts
       translate/ TranslatePanel.tsx  BubbleCard.tsx  CsvImportDialog.tsx  LegacyMatchReview.tsx
       style/     StylePanel.tsx  FontSelect.tsx        (005)
@@ -49,6 +55,10 @@ frontend/
 - `useJobStream(jobId)` returns `{job, events, error}`.
 - `useEditorStore`: `select(bid)`, `setTool('select'|'draw')`, `setVariant(v)`, `pushUndo(op)`, `undo()`, `redo()`.
   An undo op is `{bubbleId, before: Partial<Bubble>, after: Partial<Bubble>}` and replays through the same PATCH mutation.
+- `useLocalize(projectId, pageIds?)`: starts the `localize` job, follows `useJobStream`, invalidates the page/project
+  queries, sets the variant to `rendered` on success, and exposes the job state for the primary button.
+- `ResultStatus`: reads `page.width/height` (original) and the rendered image’s natural size; flags a mismatch instead of
+  hiding it, and links to `/pages/{pageId}/image?variant=rendered` for PNG download.
 
 ## 4. Status colors (bubble overlays and chips)
 `untranslated` grey · `machine` blue · `edited` amber · `approved` green · `ocr_error` red outline.
@@ -79,6 +89,7 @@ Step 1 becomes the `process` job plus CSV export, and Step 2 becomes CSV import 
 - [x] VIII: The client checks file types before upload (the server remains authoritative)
 - [x] IX: Every legacy capability is reachable (process → CSV → render → export)
 - [x] X: Each dependency justified; no global state library beyond zustand
+- [x] XI: The client never generates images; the Localize result is the server-rendered variant at original dimensions, and compare mode shows the untouched original
 
 ## 8. Complexity / deviations
 None.
@@ -89,11 +100,16 @@ None.
 | Large page images are slow to load | Use `thumb` in the strip; show the image with a loading skeleton; cache with ETag |
 | SSE buffered by the HF proxy | Polling fallback (AC-004-05) |
 | Canvas performance with many bubbles | Only the selected bubble has a Transformer; `listening=false` on the image layer; batch draws |
+| User mistakes a scaled preview for a changed output | `ResultStatus` shows original and rendered pixel dimensions and flags mismatches; the download link is the lossless server PNG, not a canvas screenshot |
 
 ## 10. Verification
 ```bash
 cd frontend
 npm ci && npm run gen:api && npm run typecheck && npm run lint && npm run test
 npm run build && ls dist/index.html
-npm run dev   # with the backend on :7860, walk AC-004-01 … AC-004-09 manually
+npm run dev   # with the backend on :7860, walk AC-004-01 … AC-004-11 manually
 ```
+
+Sample walk: upload the supplied page → leave source auto/target English → Localize → English result appears at the
+original dimensions → hold Space to see the untouched logo/borders/tail → download the rendered PNG and confirm its
+dimensions.
