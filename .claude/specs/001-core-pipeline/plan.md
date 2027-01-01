@@ -184,6 +184,17 @@ scikit-learn is removed. Cosine similarity becomes a single numpy expression (re
 - [x] X: Only tenacity, google-genai and pydantic-settings are new, each justified
 - [x] XI: Text edits are mask-limited to safe boxes; canvas dimensions are asserted; no image-generation model is used
 
+### Clarifications approved during implementation
+- **Safe box from a mask:** use the largest axis-aligned rectangle wholly inside the eroded region mask, not the
+  bounding box of the eroded mask (an oval's bbox includes corners outside the balloon). A maskless detector falls back
+  to a conservative inset; only boxes too small to inset positively use their own bounds.
+- **Ink-aware fitting:** `fit_text` measures each line's actual ink bbox including stroke width, so fitting and
+  rendering agree about how much space text occupies.
+- **Lossless CLI output:** the CLI writes `out/<stem>.png` regardless of input format. Re-encoding JPEG/WebP would
+  change pixels outside text-safe regions. It cleans only regions that received a non-empty matched translation;
+  unmatched, errored or blank OCR results keep their original pixels.
+- **Region validity:** `TextRegion` rejects non-positive boxes and a `text_box` that is not contained in `box`.
+
 ## 8. Complexity / deviations
 None.
 
