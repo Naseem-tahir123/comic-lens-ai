@@ -11,6 +11,10 @@ class InvalidImageError(ValueError):
     """Raised when input bytes or a file cannot be decoded as a supported image (JPEG, PNG, WebP)."""
 
 
+class CanvasMismatchError(ValueError):
+    """Raised when an operation would change the page width or height."""
+
+
 @dataclass(frozen=True)
 class BBox:
     """An axis-aligned box in pixel coordinates; `x2`/`y2` are exclusive."""
@@ -45,6 +49,37 @@ class BBox:
             x2=min(max(self.x2, 0), width),
             y2=min(max(self.y2, 0), height),
         )
+
+
+RegionKind = Literal["speech", "caption", "unknown"]
+
+
+@dataclass(frozen=True)
+class TextRegion:
+    """A detected text region with its outer selection box and inner editable text-safe box.
+
+    `box` is used for selection and OCR context. `text_box` is the only area cleaning and rendering may change; it
+    must be non-empty and contained in `box`.
+    """
+
+    box: BBox
+    text_box: BBox
+    kind: RegionKind = "unknown"
+    polygon: tuple[tuple[int, int], ...] | None = None
+    confidence: float = 1.0
+
+    def __post_init__(self) -> None:
+        if self.box.area <= 0:
+            raise ValueError("region outer box must have positive area")
+        if self.text_box.area <= 0:
+            raise ValueError("region text-safe box must have positive area")
+        if (
+            self.text_box.x1 < self.box.x1
+            or self.text_box.y1 < self.box.y1
+            or self.text_box.x2 > self.box.x2
+            or self.text_box.y2 > self.box.y2
+        ):
+            raise ValueError("region text-safe box must be contained in its outer box")
 
 
 @dataclass(frozen=True)

@@ -13,11 +13,20 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from app.pipeline.types import BBox, FitResult, TextStyle
+from app.pipeline.types import BBox, CanvasMismatchError, FitResult, TextStyle
 
 WIDTH_RATIO = 0.95  # usable fraction of the box width (legacy)
 HEIGHT_RATIO = 0.95  # usable fraction of the box height (legacy)
 PADDING_TOP = 2  # legacy vertical nudge, in pixels
+
+
+def assert_same_canvas(before: np.ndarray, after: np.ndarray) -> None:
+    """Raise `CanvasMismatchError` unless both pages have exactly the same height and width."""
+    if before.shape[:2] != after.shape[:2]:
+        raise CanvasMismatchError(
+            f"page dimensions changed: before={before.shape[1]}x{before.shape[0]}, "
+            f"after={after.shape[1]}x{after.shape[0]}"
+        )
 
 
 @lru_cache(maxsize=256)

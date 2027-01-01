@@ -1,30 +1,189 @@
-"""Speech-bubble detection (FR-001-11)."""
+"""Speech-bubble detection and text-safe region derivation (FR-001-11, FR-001-13)."""
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
 import cv2
 import numpy as np
 
 from app.pipeline import models
-from app.pipeline.types import BBox
+from app.pipeline.types import BBox, RegionKind, TextRegion
 
 Direction = Literal["ltr", "rtl"]
+ItemT = TypeVar("ItemT")
+
+# Pixels kept between the detected region mask and the editable text-safe box.
+MASK_EROSION_ITERATIONS = 2
+# Conservative inset used when a detector supplies boxes but no masks.
+FALLBACK_INSET_RATIO = 0.08
+FALLBACK_MIN_INSET = 2
 
 
-def detect_bubbles(
+def _reading_order(
+    items: Sequence[ItemT],
+    box_of: Callable[[ItemT], BBox],
+    direction: Direction,
+) -> list[ItemT]:
+    rows: list[list[ItemT]] = []
+    for item in sorted(items, key=lambda value: (box_of(value).y1, box_of(value).x1)):
+        box = box_of(item)
+        centre_y = (box.y1 + box.y2) / 2
+        if rows and centre_y <= min(box_of(existing).y2 for existing in rows[-1]):
+            rows[-1].append(item)
+        else:
+            rows.append([item])
+
+    ordered: list[ItemT] = []
+    for row in rows:
+        if direction == "ltr":
+            ordered.extend(sorted(row, key=lambda value: box_of(value).x1))
+        else:
+            ordered.extend(sorted(row, key=lambda value: box_of(value).x2, reverse=True))
+    return ordered
+
+
+def sort_reading_order(boxes: list[BBox], direction: Direction) -> list[BBox]:
+    """Group boxes into rows (top to bottom), then order each row left-to-right or right-to-left.
+
+    A box joins the current row when its vertical centre lies above the bottom of every box already in the row.
+    """
+    return _reading_order(boxes, lambda box: box, direction)
+
+
+def _inset_text_box(box: BBox) -> BBox:
+    """Return a conservative inner box that never touches the outer edge when the box is large enough."""
+    max_inset_x = max(0, (box.width - 1) // 2)
+    max_inset_y = max(0, (box.height - 1) // 2)
+    inset_x = min(max(FALLBACK_MIN_INSET, round(box.width * FALLBACK_INSET_RATIO)), max_inset_x)
+    inset_y = min(max(FALLBACK_MIN_INSET, round(box.height * FALLBACK_INSET_RATIO)), max_inset_y)
+    return BBox(box.x1 + inset_x, box.y1 + inset_y, box.x2 - inset_x, box.y2 - inset_y, box.confidence)
+
+
+def _largest_inscribed_rect(mask: np.ndarray) -> tuple[int, int, int, int] | None:
+    """Return `(x1, y1, x2, y2)` of the largest axis-aligned rectangle fully inside a boolean mask."""
+    height, width = mask.shape
+    heights = np.zeros(width, dtype=np.int32)
+    best_area = 0
+    best: tuple[int, int, int, int] | None = None
+
+    for y in range(height):
+        heights = np.where(mask[y], heights + 1, 0)
+        stack: list[tuple[int, int]] = []
+        for x in range(width + 1):
+            current = int(heights[x]) if x < width else 0
+            start = x
+            while stack and stack[-1][1] > current:
+                start, stack_height = stack.pop()
+                area = stack_height * (x - start)
+                if area > best_area:
+                    best_area = area
+                    best = (start, y - stack_height + 1, x, y + 1)
+            if not stack or stack[-1][1] < current:
+                stack.append((start, current))
+    return best
+
+
+def _classify_mask(component: np.ndarray) -> RegionKind:
+    """Classify near-rectangular masks as captions and rounded masks as speech balloons."""
+    ys, xs = np.nonzero(component)
+    if len(xs) == 0:
+        return "unknown"
+    bbox_area = (int(xs.max()) - int(xs.min()) + 1) * (int(ys.max()) - int(ys.min()) + 1)
+    coverage = float(component.sum()) / bbox_area
+    if coverage >= 0.90:
+        return "caption"
+    if coverage <= 0.88:
+        return "speech"
+    return "unknown"
+
+
+def _region_from_mask(box: BBox, confidence: float, full_mask: np.ndarray) -> TextRegion:
+    """Derive polygon, kind and text-safe rectangle from a full-image boolean mask."""
+    local = full_mask[box.y1 : box.y2, box.x1 : box.x2].astype(np.uint8)
+    if local.size == 0 or not local.any():
+        return _maskless_region(box, confidence)
+
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(local, connectivity=8)
+    if count <= 1:
+        return _maskless_region(box, confidence)
+    component_index = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    component = (labels == component_index).astype(np.uint8)
+
+    polygon = None
+    contours, _ = cv2.findContours(component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if contours:
+        contour = max(contours, key=cv2.contourArea)
+        epsilon = max(1.0, 0.01 * cv2.arcLength(contour, True))
+        approx = cv2.approxPolyDP(contour, epsilon, True).reshape(-1, 2)
+        if len(approx) >= 3:
+            polygon = tuple((int(x) + box.x1, int(y) + box.y1) for x, y in approx)
+
+    kernel = np.ones((3, 3), np.uint8)
+    eroded = cv2.erode(component, kernel, iterations=MASK_EROSION_ITERATIONS)
+    rect = _largest_inscribed_rect(eroded.astype(bool))
+    if rect is None:
+        text_box = _inset_text_box(box)
+    else:
+        rx1, ry1, rx2, ry2 = rect
+        text_box = BBox(box.x1 + rx1, box.y1 + ry1, box.x1 + rx2, box.y1 + ry2, confidence)
+
+    return TextRegion(
+        box=box,
+        text_box=text_box,
+        kind=_classify_mask(component),
+        polygon=polygon,
+        confidence=confidence,
+    )
+
+
+def _maskless_region(box: BBox, confidence: float) -> TextRegion:
+    return TextRegion(
+        box=box,
+        text_box=_inset_text_box(box),
+        kind="unknown",
+        polygon=None,
+        confidence=confidence,
+    )
+
+
+def _extract_masks(result: Any, image_shape: tuple[int, ...]) -> np.ndarray | None:
+    masks = getattr(result, "masks", None)
+    if masks is None:
+        return None
+    data = getattr(masks, "data", None)
+    if data is None:
+        return None
+    if hasattr(data, "cpu"):
+        data = data.cpu()
+    if hasattr(data, "numpy"):
+        data = data.numpy()
+    array = np.asarray(data, dtype=np.float32)
+    if array.ndim != 3:
+        return None
+    height, width = image_shape[:2]
+    if array.shape[1:] != (height, width):
+        array = np.stack(
+            [cv2.resize(mask, (width, height), interpolation=cv2.INTER_NEAREST) for mask in array]
+        )
+    return array
+
+
+def detect_regions(
     img: np.ndarray,
     *,
     conf: float,
     direction: Direction,
     model: Any | None = None,
     model_path: Path | None = None,
-) -> list[BBox]:
-    """Detect text bubbles in an RGB page and return them clamped, non-empty and in reading order.
+) -> list[TextRegion]:
+    """Detect text regions in an RGB page and return typed regions in reading order.
 
-    Pass a loaded `model` (anything with a YOLO-style `predict`) or a `model_path` to use the shared singleton.
+    Each region's outer `box` is clamped to the image. When detector masks are available they determine the polygon,
+    kind and an inner text-safe rectangle that excludes outlines, borders and tails; otherwise a conservative inset
+    is used. Zero-area boxes are dropped.
     """
     if direction not in ("ltr", "rtl"):
         raise ValueError(f"direction must be 'ltr' or 'rtl', got {direction!r}")
@@ -36,34 +195,33 @@ def detect_bubbles(
     # Ultralytics treats numpy input as BGR (the cv2 convention).
     bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
     result = model.predict(bgr, conf=conf, verbose=False)[0]
-    xyxy = result.boxes.xyxy.cpu().numpy()
-    confs = result.boxes.conf.cpu().numpy()
+    xyxy = np.asarray(result.boxes.xyxy.cpu().numpy()).reshape(-1, 4)
+    confs = np.asarray(result.boxes.conf.cpu().numpy()).reshape(-1)
+    masks = _extract_masks(result, img.shape)
 
     height, width = img.shape[:2]
-    boxes = [
-        BBox(int(x1), int(y1), int(x2), int(y2), float(c)).clamp(width, height)
-        for (x1, y1, x2, y2), c in zip(xyxy, confs, strict=True)
-    ]
-    return sort_reading_order([b for b in boxes if b.area > 0], direction)
-
-
-def sort_reading_order(boxes: list[BBox], direction: Direction) -> list[BBox]:
-    """Group boxes into rows (top to bottom), then order each row left-to-right or right-to-left.
-
-    A box joins the current row when its vertical centre lies above the bottom of every box already in the row.
-    """
-    rows: list[list[BBox]] = []
-    for box in sorted(boxes, key=lambda b: (b.y1, b.x1)):
-        centre_y = (box.y1 + box.y2) / 2
-        if rows and centre_y <= min(b.y2 for b in rows[-1]):
-            rows[-1].append(box)
+    regions: list[TextRegion] = []
+    for index, ((x1, y1, x2, y2), value) in enumerate(zip(xyxy, confs, strict=True)):
+        box = BBox(int(x1), int(y1), int(x2), int(y2), float(value)).clamp(width, height)
+        if box.area <= 0:
+            continue
+        confidence = float(value)
+        full_mask = masks[index] >= 0.5 if masks is not None and index < len(masks) else None
+        if full_mask is not None:
+            regions.append(_region_from_mask(box, confidence, full_mask))
         else:
-            rows.append([box])
+            regions.append(_maskless_region(box, confidence))
+    return _reading_order(regions, lambda region: region.box, direction)
 
-    ordered: list[BBox] = []
-    for row in rows:
-        if direction == "ltr":
-            ordered.extend(sorted(row, key=lambda b: b.x1))
-        else:
-            ordered.extend(sorted(row, key=lambda b: b.x2, reverse=True))
-    return ordered
+
+def detect_bubbles(
+    img: np.ndarray,
+    *,
+    conf: float,
+    direction: Direction,
+    model: Any | None = None,
+    model_path: Path | None = None,
+) -> list[BBox]:
+    """Compatibility wrapper around `detect_regions` returning only each region's outer box."""
+    regions = detect_regions(img, conf=conf, direction=direction, model=model, model_path=model_path)
+    return [region.box for region in regions]
