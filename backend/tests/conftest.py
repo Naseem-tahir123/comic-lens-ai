@@ -53,6 +53,86 @@ def make_page(width: int = 600, height: int = 900) -> SyntheticPage:
     return SyntheticPage(np.asarray(img, dtype=np.uint8).copy(), bubbles, texts)
 
 
+@dataclass(frozen=True)
+class LocalizationRegionTruth:
+    """Ground truth for one text region on the synthetic localization page."""
+
+    box: Box
+    mask: np.ndarray  # bool (h, w): interior pixels excluding outline/border/tail
+    kind: str  # "caption" or "speech"
+    text: str
+
+
+@dataclass(frozen=True)
+class SyntheticLocalizationPage:
+    """A synthetic page with three captions, a tailed oval balloon and a logo."""
+
+    image: np.ndarray  # RGB uint8
+    regions: tuple[LocalizationRegionTruth, ...]  # in reading order
+    logo_box: Box
+    tail_polygon: tuple[tuple[int, int], ...]
+
+
+def make_localization_page(width: int = 700, height: int = 900) -> SyntheticLocalizationPage:
+    """Build a textured page modelled on the reference: 3 captions, 1 tailed balloon, 1 logo.
+
+    Each truth mask covers only the editable text-safe interior (no border, outline or tail).
+    """
+    # Textured background: horizontal and vertical gradients make flat white-fill assumptions false.
+    yy, xx = np.mgrid[0:height, 0:width]
+    r = (205 - xx * 60 // width).astype(np.uint8)
+    g = (195 - yy * 50 // height).astype(np.uint8)
+    b = (175 + xx * 45 // width).astype(np.uint8)
+    bg = np.dstack([r, g, b])
+    img = Image.fromarray(bg, mode="RGB")
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype(str(FONT_PATH), 16)
+
+    def caption(box: Box, text: str) -> LocalizationRegionTruth:
+        x1, y1, x2, y2 = box
+        draw.rectangle((x1, y1, x2, y2), fill="white", outline="black", width=2)
+        tw = draw.textlength(text, font=font)
+        draw.text(((x1 + x2 - tw) / 2, (y1 + y2) / 2 - 9), text, font=font, fill="black")
+        mask = np.zeros((height, width), dtype=bool)
+        mask[y1 + 3 : y2 - 2, x1 + 3 : x2 - 2] = True
+        return LocalizationRegionTruth(box, mask, "caption", text)
+
+    cap_boxes = [(40, 55, 320, 125), (40, 390, 350, 545), (40, 675, 330, 760)]
+    cap_texts = ["FIRST CAPTION TEXT", "SECOND CAPTION HAS MORE WORDS TO READ HERE", "THIRD CAPTION"]
+    captions = [caption(box, text) for box, text in zip(cap_boxes, cap_texts, strict=True)]
+
+    # Oval speech balloon with a tail. The outer detection box includes the tail on purpose;
+    # the mask includes only the oval interior, so the derived text box must exclude the tail.
+    oval_box = (365, 145, 595, 325)
+    draw.ellipse(oval_box, fill="white", outline="black", width=3)
+    speech_text = "IS THIS SAFE?"
+    tw = draw.textlength(speech_text, font=font)
+    draw.text(
+        ((oval_box[0] + oval_box[2] - tw) / 2, (oval_box[1] + oval_box[3]) / 2 - 9),
+        speech_text,
+        font=font,
+        fill="black",
+    )
+    tail = ((540, 290), (670, 370), (520, 315))
+    draw.polygon(tail, fill="white", outline="black")
+    # Redraw the oval over the tail join so the outline stays visible and the mask excludes the tail.
+    draw.ellipse(oval_box, outline="black", width=3)
+    yy2, xx2 = np.mgrid[0:height, 0:width]
+    cx, cy = (oval_box[0] + oval_box[2]) / 2, (oval_box[1] + oval_box[3]) / 2
+    rx, ry = (oval_box[2] - oval_box[0]) / 2 - 4, (oval_box[3] - oval_box[1]) / 2 - 4
+    oval_mask = ((xx2 - cx) / rx) ** 2 + ((yy2 - cy) / ry) ** 2 <= 1.0
+    speech = LocalizationRegionTruth((365, 145, 670, 370), oval_mask, "speech", speech_text)
+
+    # A logo outside every text region.
+    logo_box = (610, 25, 685, 80)
+    draw.rounded_rectangle(logo_box, radius=6, fill=(25, 25, 25))
+    draw.rectangle((622, 40, 673, 50), fill="white")
+    draw.rectangle((622, 56, 660, 65), fill="white")
+
+    regions = (captions[0], speech, captions[1], captions[2])
+    return SyntheticLocalizationPage(np.asarray(img, dtype=np.uint8).copy(), regions, logo_box, tail)
+
+
 def make_tagged_crop(tag: int, size: tuple[int, int] = (64, 48)) -> np.ndarray:
     """A solid grey crop whose intensity encodes `tag` (0..5), so fakes can identify it after JPEG encoding."""
     if not 0 <= tag <= 5:
@@ -121,9 +201,14 @@ class _Boxes:
 
 
 @dataclass
+class _Masks:
+    data: _Tensor
+
+
+@dataclass
 class _Result:
     boxes: _Boxes
-    masks: None = None
+    masks: _Masks | None = None
 
 
 @dataclass
@@ -131,22 +216,41 @@ class FakeDetector:
     """Mimics `ultralytics.YOLO`: `predict(img, conf=..., verbose=False)[0].boxes.{xyxy,conf}`.
 
     Boxes are returned as given (floats, possibly out of bounds or zero-area) so callers' clamping is exercised.
-    Like YOLO, boxes below the requested `conf` are not returned.
+    Like YOLO, boxes below the requested `conf` are not returned. Optional `masks` are full-image float masks
+    aligned with `boxes` (0 = outside the region, 1 = inside).
     """
 
     boxes: Sequence[tuple[float, float, float, float, float]] = ()
     calls: int = 0
     last_conf: float | None = None
+    masks: Sequence[np.ndarray] | None = None
 
     def predict(self, source: np.ndarray, conf: float = 0.25, verbose: bool = False, **_: object) -> list[_Result]:
         self.calls += 1
         self.last_conf = conf
-        kept = [b for b in self.boxes if b[4] >= conf]
-        xyxy = np.array([b[:4] for b in kept], dtype=np.float32).reshape(-1, 4)
-        confs = np.array([b[4] for b in kept], dtype=np.float32)
-        return [_Result(_Boxes(_Tensor(xyxy), _Tensor(confs)))]
+        kept = [(index, box) for index, box in enumerate(self.boxes) if box[4] >= conf]
+        xyxy = np.array([box[:4] for _, box in kept], dtype=np.float32).reshape(-1, 4)
+        confs = np.array([box[4] for _, box in kept], dtype=np.float32)
+        masks: _Masks | None = None
+        if self.masks is not None:
+            selected = [np.asarray(self.masks[index], dtype=np.float32) for index, _ in kept]
+            data = np.stack(selected) if selected else np.zeros((0, *source.shape[:2]), dtype=np.float32)
+            masks = _Masks(_Tensor(data))
+        return [_Result(_Boxes(_Tensor(xyxy), _Tensor(confs)), masks)]
 
     __call__ = predict
+
+
+@pytest.fixture
+def localization_page() -> SyntheticLocalizationPage:
+    return make_localization_page()
+
+
+@pytest.fixture
+def fake_region_detector(localization_page: SyntheticLocalizationPage) -> FakeDetector:
+    boxes = [(*map(float, region.box), 0.92) for region in localization_page.regions]
+    masks = [region.mask.astype(np.float32) for region in localization_page.regions]
+    return FakeDetector(boxes, masks=masks)
 
 
 @pytest.fixture
