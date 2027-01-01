@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Done |
 | Created | 2026-12-13 |
 | Depends on | 000 |
 | Resolves defects | D-02, D-03, D-05, D-06, D-07, D-10, D-12, D-14, D-15 |
