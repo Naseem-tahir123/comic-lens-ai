@@ -7,7 +7,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
   - FRs: FR-001-10
   - Files: `backend/pyproject.toml`, `backend/.python-version`, `backend/uv.lock`, `backend/app/__init__.py`, `backend/app/core/config.py`, `backend/app/core/logging.py`, `.gitignore` (`.env`, `data/`)
   - Verify: `uv sync` succeeds; `uv run python -c "from app.core.config import get_settings; print(get_settings().gemini_model)"`
-- [ ] **T-001-02**: Spike: inspect the YOLO model output (boxes and masks, class names) on the supplied sample page. Record the result in the spec's Open questions and Changelog
+- [x] **T-001-02**: Spike: inspect the YOLO model output (boxes and masks, class names) on the supplied sample page. Record the result in the spec's Open questions and Changelog
   - FRs: FR-001-07, FR-001-11, FR-001-13
   - Files: `.claude/specs/001-core-pipeline/spec.md`
   - Verify: the open question is resolved with evidence (counts and a screenshot); record whether masks can produce the outer polygon and text-safe box

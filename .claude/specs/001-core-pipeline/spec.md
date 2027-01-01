@@ -72,7 +72,7 @@ pixels outside explicit text-safe regions stay untouched (Constitution XI).
 - Per-bubble styling options, style inference and the bundled comic font (spec 005). `typeset` accepts a style object whose defaults equal the legacy behavior. Fidelity (text-safe boxes, mask-limited cleaning and a locked canvas) is **in scope** for 001 under Constitution XI.
 
 ## 7. Open questions
-- [ ] Does `comic-text-segmenter.pt` produce `results.masks`? If it does, should cleaning use the segmentation masks instead of keras-ocr (which would let us drop TensorFlow)? *Evaluate in T-001-02. Default: keep keras-ocr for parity. The sample page is now supplied, so this task is unblocked.*
+- [x] Does `comic-text-segmenter.pt` produce `results.masks`? If it does, should cleaning use the segmentation masks instead of keras-ocr (which would let us drop TensorFlow)? *Resolved 2027-01-01 in T-001-02: yes. The model is a segmentation model (`task=segment`, one class `text_comic`) and returns full-resolution masks. On `samples/local/02-404.jpg` at `conf=0.25` it finds 4 boxes and 4 masks, all excluding the balloon outline, tail and logo. Masks are used for region polygons and safe boxes; keras-ocr stays for glyph-level cleaning because a region mask covers the whole text interior, not individual glyphs. Evidence: local overlay `samples/local/001-spike-masks.png` (not committed).*
 - [ ] Default reading direction: right-to-left (manga) or left-to-right? *Default: configurable, LTR.*
 
 ## 8. Changelog
@@ -84,3 +84,4 @@ pixels outside explicit text-safe regions stay untouched (Constitution XI).
 | 2026-12-13 | Plan contracts completed while writing the tests: `model_path`/`embedder` are passed in (pipeline reads no settings), OCR retry knobs and transient/permanent error types, row-based reading order |
 | 2026-12-13 | Tasks reordered: sample pages are not yet available, so T-001-02 is deferred (it must precede T-001-12) and unit-test fixtures are synthetic |
 | 2027-01-01 | Added Constitution XI fidelity requirements: text regions with safe areas (FR-001-13), canvas lock/no generation (FR-001-14), mask-limited cleaning (FR-001-15) and clipped rendering (FR-001-16) |
+| 2027-01-01 | Resolved YOLO mask question in T-001-02: masks exist and drive region geometry; keras-ocr remains for glyph masks |
