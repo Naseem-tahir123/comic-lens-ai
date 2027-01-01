@@ -7,8 +7,10 @@
 
 ## 1. Technical approach
 - **FastAPI** app (`app.main:create_app`), served by uvicorn with one worker. All routes live under `/api`.
-- **Persistence**: SQLite through SQLModel at `{DATA_DIR}/app.db`. WAL mode is enabled. Files are stored at
-  `{DATA_DIR}/projects/{project_id}/pages/{page_id}/{original|clean|rendered|thumb}.png`.
+- **Persistence**: SQLite through SQLModel at `{DATA_DIR}/app.db`. WAL mode is enabled. The uploaded original is stored
+  byte-for-byte at `{DATA_DIR}/projects/{project_id}/pages/{page_id}/original.<original-ext>` and served with its
+  original media type. Derived PNGs live beside it at `clean.png`, `rendered.png` and `thumb.png`. Clean and rendered
+  images MUST have the decoded original width and height; only `thumb.png` may be resized (FR-002-16).
 - **IDs**: ULIDs (sortable, unguessable enough for single-tenant use).
 - **Job runner**: an in-process `JobRunner` with an `asyncio.Queue` and one consumer task. Each unit of work runs in
   `asyncio.to_thread(...)` so the event loop stays responsive. Progress is written to the DB and published to
@@ -37,7 +39,7 @@ backend/app/
     archive.py               # safe ZIP/CBZ extraction (FR-002-03)
     projects.py              # create/list/get/rename/delete
     bubbles.py               # CRUD, mark page stale
-    processing.py            # detect/ocr/clean/render units per page (call pipeline)
+    processing.py            # detect/ocr/clean/render units per page (call pipeline); canvas/region guards
     cleanup.py               # TTL sweeper
   workers/
     runner.py                # JobRunner, cancellation tokens
@@ -51,18 +53,21 @@ backend/tests/api/test_*.py  # httpx AsyncClient + fake pipeline
 ## 3. Data models
 ```
 Project(id, name, source_lang?, target_lang?, created_at, updated_at, settings_json)
-Page(id, project_id→, index, original_name, width, height,
+Page(id, project_id→, index, original_name, original_format, width, height,
      has_clean: bool, has_rendered: bool, rendered_stale: bool,
      status: pending|detected|ocr_done|cleaned|rendered|error, error?)
 Bubble(id, page_id→, order, x1, y1, x2, y2, confidence, source: auto|manual,
+       kind: speech|caption|unknown, text_box_json, polygon_json?, source_style_json?,
        ocr_text?, ocr_error?, translation?, translation_status: untranslated|machine|edited|approved,
        style_json?, updated_at)
-Job(id, project_id→, kind: detect|ocr|clean|render|process|translate|import, target_json,
+Job(id, project_id→, kind: detect|ocr|clean|render|process|localize|translate|import|export, target_json,
     state: queued|running|completed|completed_with_errors|failed|cancelled,
     total, done, current?, errors_json, created_at, started_at?, finished_at?)
 ```
-`translation_status` and the `translate`/`import` job kinds are defined here and implemented in 003. `style_json` is used by 005.
-Cascade deletes go Project → Page → Bubble and Project → Job.
+`translation_status`, `localize`, `translate`, `import` and `export` are defined here and implemented in 003/005;
+the enum reserves them from 002. `style_json` is used by 005. `text_box_json` is the inner safe area in page pixels
+(`{x1,y1,x2,y2}`); when absent it defaults to the outer bbox inset by 3 px, clamped to a positive area. Cascade deletes
+go Project → Page → Bubble and Project → Job.
 
 ## 4. API contract (all under `/api`)
 | Method | Path | Body / Query | Returns |
@@ -75,9 +80,9 @@ Cascade deletes go Project → Page → Bubble and Project → Job.
 | PATCH | `/projects/{pid}` | `{name?, source_lang?, target_lang?}` | `ProjectDetail` |
 | DELETE | `/projects/{pid}` | n/a | 204 |
 | GET | `/pages/{page_id}` | n/a | `PageDetail{…, bubbles: BubbleOut[]}` |
-| GET | `/pages/{page_id}/image` | `variant=original\|clean\|rendered\|thumb` | image/png, ETag, `Cache-Control: no-cache` |
-| POST | `/pages/{page_id}/bubbles` | `{bbox, ocr_text?, translation?}` | `BubbleOut` 201 |
-| PATCH | `/bubbles/{bid}` | `{bbox?, ocr_text?, translation?, translation_status?, style?, order?}` | `BubbleOut` |
+| GET | `/pages/{page_id}/image` | `variant=original\|clean\|rendered\|thumb` | original bytes + original media type, or derived image/png; ETag, `Cache-Control: no-cache` |
+| POST | `/pages/{page_id}/bubbles` | `{bbox, kind?, text_box?, polygon?, ocr_text?, translation?}` | `BubbleOut` 201 |
+| PATCH | `/bubbles/{bid}` | `{bbox?, kind?, text_box?, polygon?, ocr_text?, translation?, translation_status?, style?, order?}` | `BubbleOut` |
 | DELETE | `/bubbles/{bid}` | n/a | 204 |
 | POST | `/projects/{pid}/jobs` | `{kind, page_ids?, bubble_ids?, options?}` | `JobOut` 202 |
 | GET | `/jobs/{jid}` | n/a | `JobOut` |
@@ -87,14 +92,16 @@ Cascade deletes go Project → Page → Bubble and Project → Job.
 | GET | `/fonts` | n/a | `FontOut[]` (registry from 005; initially scans `fonts/`) |
 
 Error codes: `project_not_found`, `page_not_found`, `bubble_not_found`, `job_not_found`, `variant_not_ready`,
-`upload_invalid`, `upload_too_large`, `no_valid_images`, `job_conflict`, `ocr_not_configured`, `validation_error`, `internal_error`.
+`upload_invalid`, `upload_too_large`, `no_valid_images`, `job_conflict`, `ocr_not_configured`, `canvas_mismatch`,
+`validation_error`, `internal_error`.
 
 ## 5. Reuse
 | Existing | New location |
 |---|---|
 | `app.py:39-49` temp-dir + ZIP extraction | `services/archive.py` (rewritten to be safe) |
 | `app.py:57-62, 137-140` image walk | `services/archive.py` with natural sort and decode validation |
-| `pipeline.*` (001) | called only from `services/processing.py` |
+| uploaded bytes | `services/storage.py::save_original` | Kept untouched instead of re-encoding as PNG (FR-002-16) |
+| `pipeline.*` (001) | called only from `services/processing.py` | Region safe boxes, canvas guard and clipped rendering enforced in units |
 
 ## 6. Dependencies
 | Package | Why |
@@ -116,8 +123,9 @@ Error codes: `project_not_found`, `page_not_found`, `bubble_not_found`, `job_not
 - [x] VI: API tests with a fake pipeline and mocked OCR
 - [x] VII: Single worker, SQLite, `DATA_DIR`, TTL cleanup
 - [x] VIII: `archive.py` limits and sanitization; storage paths built only from IDs
-- [x] IX: `process` reproduces the legacy detect/OCR/clean steps
+- [x] IX: `process` reproduces the legacy detect/OCR/clean steps; parity is bounded by the text-safe regions
 - [x] X: Each dependency justified above
+- [x] XI: Originals are stored unchanged; clean/rendered variants keep page dimensions; clean/render units reject dimension changes and never call image generation
 
 ## 8. Complexity / deviations
 None.
