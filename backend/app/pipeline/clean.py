@@ -65,9 +65,14 @@ def _glyph_mask(
     if is_uniform:
         pixels = crop.astype(np.float32)
         contrast = np.linalg.norm(pixels - colour, axis=2)
-        glyph = ((contrast >= GLYPH_CONTRAST_THRESHOLD) & candidate_bool).astype(np.uint8) * 255
+        # The safe box is defined to contain only text ink and background, so remove every contrast pixel inside it.
+        # Word polygons still gate whether cleaning runs at all and select the background sample, but a clipped glyph
+        # sliver that the word detector misses must not survive inside a uniform-background safe box.
+        safe_mask = np.zeros(candidate.shape, dtype=np.uint8)
+        safe_mask[safe_local.y1 : safe_local.y2, safe_local.x1 : safe_local.x2] = 255
+        glyph = ((contrast >= GLYPH_CONTRAST_THRESHOLD) & (safe_mask > 0)).astype(np.uint8) * 255
         glyph = cv2.dilate(glyph, np.ones((3, 3), np.uint8), iterations=GLYPH_DILATION_ITERATIONS)
-        glyph = cv2.bitwise_and(glyph, candidate)
+        glyph = cv2.bitwise_and(glyph, safe_mask)
     else:
         # A textured background cannot be filled with one colour. Use the word boxes (padded/dilated) as the
         # inpainting mask and composite only those pixels; TELEA never leaks outside the mask.

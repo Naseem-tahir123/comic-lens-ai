@@ -119,6 +119,33 @@ def test_text_shaped_mask_safe_box_covers_glyphs_outside_largest_rectangle():
     assert region.text_box.y2 <= region.box.y2
 
 
+def test_detector_box_clipped_glyph_is_included_in_safe_box_without_border():
+    from app.pipeline.detect import detect_regions
+    from tests.conftest import FakeDetector
+
+    image = np.full((80, 160, 3), 255, dtype=np.uint8)
+    # Caption border: interior spans x=22..139, y=10..69.
+    image[8:10, 20:142] = 0
+    image[70:72, 20:142] = 0
+    image[8:72, 20:22] = 0
+    image[8:72, 140:142] = 0
+    # Left glyph begins at x=24, but the detector box starts at x=27 and its mask at x=28.
+    image[30:45, 24:33] = 0
+    image[32:44, 100:109] = 0
+    mask = np.zeros((80, 160), dtype=bool)
+    mask[13:67, 28:134] = True
+    detector = FakeDetector([(27.0, 12.0, 134.0, 68.0, 0.95)], masks=[mask.astype(np.float32)])
+
+    region = detect_regions(image, conf=0.25, direction="ltr", model=detector)[0]
+
+    assert region.kind == "caption"
+    assert region.box.x1 <= region.text_box.x1 <= 24
+    assert region.text_box.x1 > 21, "safe box must not include the caption border"
+    assert region.text_box.x2 >= 109
+    assert region.text_box.y1 <= 30 and region.text_box.y2 >= 45
+    assert region.text_box.x1 >= region.box.x1 and region.text_box.x2 <= region.box.x2
+
+
 def test_assert_same_canvas_rejects_dimension_changes():
     from app.pipeline.typeset import assert_same_canvas
 

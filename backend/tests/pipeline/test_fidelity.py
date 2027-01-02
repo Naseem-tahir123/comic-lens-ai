@@ -52,6 +52,77 @@ def test_cleaning_changes_only_text_safe_boxes(localization_page, fake_region_de
     assert np.array_equal(tail_before, tail_after)
 
 
+def test_cleaning_removes_glyph_clipped_by_detector_box_without_touching_border():
+    from app.pipeline.detect import detect_regions
+    from tests.conftest import FakeDetector
+
+    image = np.full((80, 160, 3), 255, dtype=np.uint8)
+    image[8:10, 20:142] = 0
+    image[70:72, 20:142] = 0
+    image[8:72, 20:22] = 0
+    image[8:72, 140:142] = 0
+    image[30:45, 24:33] = 0
+    image[32:44, 100:109] = 0
+    border = image[8:72, 20:22].copy()
+    mask = np.zeros((80, 160), dtype=bool)
+    mask[13:67, 28:134] = True
+    detector = FakeDetector([(27.0, 12.0, 134.0, 68.0, 0.95)], masks=[mask.astype(np.float32)])
+    region = detect_regions(image, conf=0.25, direction="ltr", model=detector)[0]
+    # FakeWordDetector deliberately ignores ink near crop edges; supply the two word boxes explicitly, crop-relative.
+    glyph_boxes = [BBox(24, 30, 33, 45), BBox(100, 32, 109, 44)]
+    words = []
+    for glyph in glyph_boxes:
+        local = (
+            glyph.x1 - region.box.x1,
+            glyph.y1 - region.box.y1,
+            glyph.x2 - region.box.x1,
+            glyph.y2 - region.box.y1,
+        )
+        words.append(("text", local))
+
+    cleaned = clean_page(image, [region], word_detector=FakeWordDetector(words=words))
+
+    assert not (cleaned[30:45, 24:33].mean(axis=2) < 120).any(), "clipped glyph ink must be removed"
+    assert np.array_equal(cleaned[8:72, 20:22], border), "caption border must stay bit-identical"
+    changed = changed_pixels(image, cleaned)
+    allowed = np.zeros(image.shape[:2], dtype=bool)
+    box = region.text_box
+    allowed[box.y1 : box.y2, box.x1 : box.x2] = True
+    assert not (changed & ~allowed).any()
+
+
+def test_cleaning_removes_unrecognized_faint_glyph_sliver_inside_safe_box():
+    from app.pipeline.detect import detect_regions
+    from tests.conftest import FakeDetector
+
+    image = np.full((80, 160, 3), 255, dtype=np.uint8)
+    image[8:10, 20:142] = 0
+    image[70:72, 20:142] = 0
+    image[8:72, 20:22] = 0
+    image[8:72, 140:142] = 0
+    image[30:45, 40:50] = 0
+    # A faint sliver of a clipped glyph that the word detector does not report at all.
+    image[33:42, 118] = 195
+    image[33:42, 119] = 208
+    border = image[8:72, 20:22].copy()
+    mask = np.zeros((80, 160), dtype=bool)
+    mask[13:67, 28:134] = True
+    detector = FakeDetector([(27.0, 12.0, 134.0, 68.0, 0.95)], masks=[mask.astype(np.float32)])
+    region = detect_regions(image, conf=0.25, direction="ltr", model=detector)[0]
+    assert region.text_box.x2 > 119
+    word = [("text", (40 - region.box.x1, 30 - region.box.y1, 50 - region.box.x1, 45 - region.box.y1))]
+
+    cleaned = clean_page(image, [region], word_detector=FakeWordDetector(words=word))
+
+    assert (cleaned[33:42, 118:120].mean(axis=2) >= 250).all(), "faint source glyph sliver must be removed"
+    assert np.array_equal(cleaned[8:72, 20:22], border), "caption border must stay bit-identical"
+    changed = changed_pixels(image, cleaned)
+    allowed = np.zeros(image.shape[:2], dtype=bool)
+    box = region.text_box
+    allowed[box.y1 : box.y2, box.x1 : box.x2] = True
+    assert not (changed & ~allowed).any()
+
+
 def test_cleaning_without_detected_words_is_a_noop(localization_page, fake_region_detector):
     regions = detect_regions(localization_page.image, conf=0.25, direction="ltr", model=fake_region_detector)
     cleaned = clean_page(localization_page.image, regions, word_detector=FakeWordDetector(words=[]))
@@ -142,6 +213,18 @@ def test_reference_sample_cleaning_and_rendering_preserve_artwork(font_path):
         if region.kind == "caption":
             box = region.text_box
             assert not (cleaned[box.y1 : box.y2, box.x1 : box.x2].mean(axis=2) < 120).any()
+            # No faint anti-aliased glyph residue either: the safe box background is uniform white.
+            assert not (cleaned[box.y1 : box.y2, box.x1 : box.x2].mean(axis=2) < 245).any()
+
+    # The "Y" of "YOGA" begins left of caption 2's detector box; it must be covered by the safe box and removed,
+    # while the caption border at x=161..162 stays untouched.
+    caption2 = regions[2]
+    assert caption2.box.x1 <= 163 and caption2.text_box.x1 <= 163
+    assert caption2.text_box.x1 > 162
+    assert not (cleaned[560:580, 163:168].mean(axis=2) < 120).any()
+    assert np.array_equal(cleaned[560:580, 161:163], original[560:580, 161:163])
+    # A faint clipped sliver near the right edge is outside every detected word polygon but inside the safe box.
+    assert (cleaned[525:534, 497:502].mean(axis=2) >= 245).all()
 
     style = TextStyle(font_path=font_path)
     rendered = render_page(

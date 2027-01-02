@@ -22,6 +22,8 @@ FALLBACK_INSET_RATIO = 0.08
 FALLBACK_MIN_INSET = 2
 # Padding around detected glyph pixels when the mask follows text lines rather than a filled bubble interior.
 GLYPH_BOUNDS_PADDING = 2
+# Extra search margin around the detector box, so glyphs clipped by a tight box are still included in the safe area.
+CLIPPED_GLYPH_SEARCH_PADDING = 4
 GLYPH_CONTRAST_THRESHOLD = 35.0
 MIN_GLYPH_PIXELS = 2
 MAX_GLYPH_HEIGHT_FACTOR = 2.0
@@ -107,61 +109,80 @@ def _classify_mask(component: np.ndarray) -> RegionKind:
 
 
 def _glyph_bounding_box(img: np.ndarray, box: BBox, component: np.ndarray) -> tuple[int, int, int, int] | None:
-    """Return a local `(x1, y1, x2, y2)` around high-contrast glyphs inside a mask component.
+    """Return global `(x1, y1, x2, y2)` around high-contrast glyphs that belong to a region.
 
-    Some detectors produce masks that follow text-line silhouettes rather than a filled balloon interior. In that case
-    the largest inscribed rectangle cuts through the outer text lines, so the safe box is fitted to the high-contrast
-    glyph components instead. Elongated artwork or tail strokes touching the mask boundary, and components much taller
-    than the median glyph height, are ignored. Padding is clamped to the component bounds. Returns ``None`` when no
-    clear glyph contrast is found.
+    Some detectors produce masks that follow text-line silhouettes rather than a filled balloon interior, and tight
+    boxes can clip the outer edge of a glyph. The search therefore uses a small halo around the detector box but keeps
+    only contrast components that overlap the detector mask. Nearby caption borders, balloon outlines, tail strokes
+    and artwork do not overlap the mask and are ignored, as are elongated or unusually tall components and
+    boundary-touching strokes with low fill. Returns ``None`` when no clear glyph contrast is found.
     """
-    crop = img[box.y1 : box.y2, box.x1 : box.x2]
-    mask_bool = component.astype(bool)
-    if crop.size == 0 or not mask_bool.any():
+    height, width = img.shape[:2]
+    sx1 = max(0, box.x1 - CLIPPED_GLYPH_SEARCH_PADDING)
+    sy1 = max(0, box.y1 - CLIPPED_GLYPH_SEARCH_PADDING)
+    sx2 = min(width, box.x2 + CLIPPED_GLYPH_SEARCH_PADDING)
+    sy2 = min(height, box.y2 + CLIPPED_GLYPH_SEARCH_PADDING)
+    crop = img[sy1:sy2, sx1:sx2]
+    seed = np.zeros(crop.shape[:2], dtype=bool)
+    seed[box.y1 - sy1 : box.y2 - sy1, box.x1 - sx1 : box.x2 - sx1] = component.astype(bool)
+    if crop.size == 0 or not seed.any():
         return None
+
     gray = crop.astype(np.float32).mean(axis=2)
-    values = gray[mask_bool]
+    values = gray[seed]
     background = float(np.median(values))
     spread = float(np.median(np.abs(values - background)))
-    glyph = (mask_bool & (np.abs(gray - background) >= max(GLYPH_CONTRAST_THRESHOLD, 4.0 * spread))).astype(
-        np.uint8
-    )
+    glyph = (np.abs(gray - background) >= max(GLYPH_CONTRAST_THRESHOLD, 4.0 * spread)).astype(np.uint8)
     count, labels, stats, _ = cv2.connectedComponentsWithStats(glyph, connectivity=8)
     if count <= 1:
         return None
 
-    boundary = mask_bool & ~cv2.erode(component, np.ones((3, 3), np.uint8), iterations=1).astype(bool)
-    candidates: list[tuple[int, int, int, int]] = []
-    for index in range(1, count):
-        area = int(stats[index, cv2.CC_STAT_AREA])
-        width = int(stats[index, cv2.CC_STAT_WIDTH])
-        height = int(stats[index, cv2.CC_STAT_HEIGHT])
-        if area >= MIN_GLYPH_PIXELS:
-            candidates.append((index, area, width, height))
-    if not candidates:
+    seed_pixels = seed & (glyph > 0)
+    seed_labels = {
+        int(index)
+        for index in np.unique(labels[seed_pixels])
+        if int(stats[index, cv2.CC_STAT_AREA]) >= MIN_GLYPH_PIXELS
+    }
+    if not seed_labels:
         return None
-
-    median_height = float(np.median([height for _, _, _, height in candidates]))
+    median_height = float(np.median([int(stats[index, cv2.CC_STAT_HEIGHT]) for index in seed_labels]))
+    seed_boundary = seed & ~cv2.erode(seed.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=1).astype(bool)
     keep = np.zeros_like(glyph)
-    for index, area, width, height in candidates:
-        if height > MAX_GLYPH_HEIGHT_FACTOR * median_height:
+    for index in seed_labels:
+        area = int(stats[index, cv2.CC_STAT_AREA])
+        component_width = int(stats[index, cv2.CC_STAT_WIDTH])
+        component_height = int(stats[index, cv2.CC_STAT_HEIGHT])
+        if component_height > MAX_GLYPH_HEIGHT_FACTOR * median_height:
             continue
         part = labels == index
-        if (part & boundary).any() and area / float(width * height) < BOUNDARY_GLYPH_MIN_FILL:
+        if (part & seed_boundary).any() and area / float(component_width * component_height) < BOUNDARY_GLYPH_MIN_FILL:
             continue
         keep[part] = 1
     ys, xs = np.nonzero(keep)
     if len(xs) < MIN_GLYPH_PIXELS:
         return None
 
-    component_ys, component_xs = np.nonzero(mask_bool)
-    cx1, cx2 = int(component_xs.min()), int(component_xs.max()) + 1
-    cy1, cy2 = int(component_ys.min()), int(component_ys.max()) + 1
     return (
-        max(cx1, int(xs.min()) - GLYPH_BOUNDS_PADDING),
-        max(cy1, int(ys.min()) - GLYPH_BOUNDS_PADDING),
-        min(cx2, int(xs.max()) + 1 + GLYPH_BOUNDS_PADDING),
-        min(cy2, int(ys.max()) + 1 + GLYPH_BOUNDS_PADDING),
+        int(xs.min()) + sx1,
+        int(ys.min()) + sy1,
+        int(xs.max()) + 1 + sx1,
+        int(ys.max()) + 1 + sy1,
+    )
+
+
+def _glyph_box(img: np.ndarray, box: BBox, component: np.ndarray, confidence: float) -> BBox | None:
+    """Pad the glyph bounds belonging to a component and return them as a safe box, or ``None``."""
+    bounds = _glyph_bounding_box(img, box, component)
+    if bounds is None:
+        return None
+    height, width = img.shape[:2]
+    gx1, gy1, gx2, gy2 = bounds
+    return BBox(
+        max(0, gx1 - GLYPH_BOUNDS_PADDING),
+        max(0, gy1 - GLYPH_BOUNDS_PADDING),
+        min(width, gx2 + GLYPH_BOUNDS_PADDING),
+        min(height, gy2 + GLYPH_BOUNDS_PADDING),
+        confidence,
     )
 
 
@@ -189,20 +210,38 @@ def _region_from_mask(img: np.ndarray, box: BBox, confidence: float, full_mask: 
     kernel = np.ones((3, 3), np.uint8)
     eroded = cv2.erode(component, kernel, iterations=MASK_EROSION_ITERATIONS)
     rect = _largest_inscribed_rect(eroded.astype(bool))
-    glyph = _glyph_bounding_box(img, box, component)
-    if rect is None:
-        if glyph is None:
-            text_box = _inset_text_box(box)
-        else:
-            gx1, gy1, gx2, gy2 = glyph
-            text_box = BBox(box.x1 + gx1, box.y1 + gy1, box.x1 + gx2, box.y1 + gy2, confidence)
+    rect_box = (
+        BBox(box.x1 + rect[0], box.y1 + rect[1], box.x1 + rect[2], box.y1 + rect[3], confidence)
+        if rect is not None
+        else None
+    )
+    glyph_box = _glyph_box(img, box, component, confidence)
+    if rect_box is None:
+        text_box = glyph_box if glyph_box is not None else _inset_text_box(box)
+    elif glyph_box is not None and (
+        rect_box.x1 > glyph_box.x1
+        or rect_box.y1 > glyph_box.y1
+        or rect_box.x2 < glyph_box.x2
+        or rect_box.y2 < glyph_box.y2
+    ):
+        text_box = glyph_box
     else:
-        rx1, ry1, rx2, ry2 = rect
-        if glyph is not None:
-            gx1, gy1, gx2, gy2 = glyph
-            if rx1 > gx1 or ry1 > gy1 or rx2 < gx2 or ry2 < gy2:
-                rx1, ry1, rx2, ry2 = gx1, gy1, gx2, gy2
-        text_box = BBox(box.x1 + rx1, box.y1 + ry1, box.x1 + rx2, box.y1 + ry2, confidence)
+        text_box = rect_box
+
+    # A clipped glyph can pull the safe box past the detector box; widen the outer region to contain it.
+    if (
+        text_box.x1 < box.x1
+        or text_box.y1 < box.y1
+        or text_box.x2 > box.x2
+        or text_box.y2 > box.y2
+    ):
+        box = BBox(
+            min(box.x1, text_box.x1),
+            min(box.y1, text_box.y1),
+            max(box.x2, text_box.x2),
+            max(box.y2, text_box.y2),
+            confidence,
+        )
 
     return TextRegion(
         box=box,
