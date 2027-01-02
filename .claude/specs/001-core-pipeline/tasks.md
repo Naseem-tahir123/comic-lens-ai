@@ -59,6 +59,10 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 - [x] **T-001-17**: Static checks: ruff clean, grep guards for framework/env imports and image-generation calls in `pipeline/`, coverage ≥ 80% for `pipeline/`
   - FRs: FR-001-02, FR-001-14 · Verify: the Verification block in plan.md passes
 
+- [x] **T-001-22**: Cover source glyphs clipped by tight detector boxes in the safe box, with a regression test and reference-sample check
+  - FRs: FR-001-07, FR-001-13, FR-001-15 · Files: `backend/app/pipeline/detect.py`, `backend/app/pipeline/clean.py`, `backend/tests/pipeline/test_regions.py`, `backend/tests/pipeline/test_fidelity.py`
+  - Verify: synthetic clipped-glyph caption and AC-001-14 pass; the reference sample's caption 2 is clean after a full run
+
 ## Coverage check
 | FR | Tasks |
 |---|---|
@@ -68,13 +72,13 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 | FR-001-04 | T-001-04, T-001-09 |
 | FR-001-05 | T-001-06, T-001-11 |
 | FR-001-06 | T-001-06, T-001-11 |
-| FR-001-07 | T-001-02, T-001-12, T-001-16, T-001-19 |
+| FR-001-07 | T-001-02, T-001-12, T-001-16, T-001-19, T-001-22 |
 | FR-001-08 | T-001-07, T-001-13, T-001-21 |
 | FR-001-09 | T-001-08, T-001-09, T-001-14 |
 | FR-001-10 | T-001-01, T-001-14 |
 | FR-001-11 | T-001-02, T-001-05, T-001-10 |
 | FR-001-12 | T-001-15, T-001-16 |
-| FR-001-13 | T-001-02, T-001-16, T-001-18, T-001-20 |
+| FR-001-13 | T-001-02, T-001-16, T-001-18, T-001-20, T-001-22 |
 | FR-001-14 | T-001-18, T-001-20, T-001-21, T-001-15, T-001-17 |
-| FR-001-15 | T-001-12, T-001-16, T-001-19 |
+| FR-001-15 | T-001-12, T-001-16, T-001-19, T-001-22 |
 | FR-001-16 | T-001-19, T-001-21 |
