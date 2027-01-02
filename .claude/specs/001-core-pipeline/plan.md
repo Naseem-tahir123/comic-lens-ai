@@ -184,6 +184,30 @@ scikit-learn is removed. Cosine similarity becomes a single numpy expression (re
 - [x] X: Only tenacity, google-genai and pydantic-settings are new, each justified
 - [x] XI: Text edits are mask-limited to safe boxes; canvas dimensions are asserted; no image-generation model is used
 
+### Clarifications approved during implementation
+- **Safe box from a mask:** use the largest axis-aligned rectangle wholly inside the eroded region mask, not the
+  bounding box of the eroded mask (an oval's bbox includes corners outside the balloon). A maskless detector falls back
+  to a conservative inset; only boxes too small to inset positively use their own bounds.
+- **Text-shaped detection masks:** when the mask follows text-line silhouettes instead of filling the bubble interior,
+  the largest inscribed rectangle can cut off outer text lines (observed on the reference page's oval balloon). If the
+  inscribed rectangle does not contain the contrast-selected glyph bounds, fit `text_box` to the glyph bounds padded by
+  2 px and clamped to the component bounds, ignoring elongated boundary-touching strokes and height outliers. Cleaning
+  still composites only inside `text_box` through the safe-box glyph mask and rendering stays inside `text_box`, so
+  outlines, borders, tails and artwork remain bit-identical.
+- **Clipped-glyph coverage:** a tight detector box can clip a source glyph (observed on the reference page's second
+  caption, whose left-edge "Y" begins outside the box). Glyph extraction searches a 4 px halo around the detector
+  box and keeps only contrast components that overlap the detector mask, so clipped glyph ink joins `text_box` and
+  `box` while nearby borders, outlines and artwork stay excluded. Cleaning then removes the complete glyph through
+  the normal mask-limited path. Because a word detector can miss a tiny clipped sliver, on a uniform-background safe
+  box cleaning removes every contrast glyph pixel inside the safe box (word polygons still gate cleaning and supply
+  the background sample); on textured backgrounds it continues to composite only word-polygon masks.
+- **Ink-aware fitting:** `fit_text` measures each line's actual ink bbox including stroke width, so fitting and
+  rendering agree about how much space text occupies.
+- **Lossless CLI output:** the CLI writes `out/<stem>.png` regardless of input format. Re-encoding JPEG/WebP would
+  change pixels outside text-safe regions. It cleans only regions that received a non-empty matched translation;
+  unmatched, errored or blank OCR results keep their original pixels.
+- **Region validity:** `TextRegion` rejects non-positive boxes and a `text_box` that is not contained in `box`.
+
 ## 8. Complexity / deviations
 None.
 

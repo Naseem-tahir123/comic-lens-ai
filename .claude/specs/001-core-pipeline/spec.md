@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Done |
 | Created | 2026-12-13 |
 | Depends on | 000 |
 | Resolves defects | D-02, D-03, D-05, D-06, D-07, D-10, D-12, D-14, D-15 |
@@ -35,7 +35,7 @@ pixels outside explicit text-safe regions stay untouched (Constitution XI).
 | FR-001-10 | All directly imported third-party packages (including scikit-learn, or a numpy replacement for it) MUST be declared with pinned versions. | P2 |
 | FR-001-11 | Detection MUST return typed bounding boxes (x1, y1, x2, y2, confidence), clamped to the image, sorted in reading order (top-to-bottom, then right-to-left or left-to-right depending on configuration), with zero-area boxes removed. | P1 |
 | FR-001-12 | A CLI entry point MUST run the full pipeline on a folder of images, using a translations CSV, so that its output can be compared with the legacy output. On the supplied sample the output MUST still have the original dimensions and MUST differ from the original only inside the detected text-safe regions. | P2 |
-| FR-001-13 | Detection MUST return typed text regions. A region carries its outer bbox, an optional polygon/mask, a kind (`speech`, `caption`, `unknown`), confidence, and an inner text-safe bbox that excludes outlines, borders and balloon tails. Cleaning, fitting and rendering use the text-safe bbox; the outer bbox is used for selection and OCR context. Reading order is preserved. | P1 |
+| FR-001-13 | Detection MUST return typed text regions. A region carries its outer bbox, an optional polygon/mask, a kind (`speech`, `caption`, `unknown`), confidence, and an inner text-safe bbox that excludes outlines, borders and balloon tails. The text-safe bbox MUST include every original glyph pixel of the region, including ink clipped by the detector box, while still excluding outlines, borders and balloon tails. Cleaning, fitting and rendering use the text-safe bbox; the outer bbox is used for selection and OCR context. Reading order is preserved. | P1 |
 | FR-001-14 | The pipeline MUST NOT call any image-generation or image-editing model. Every rendered page MUST have exactly the input height and width (no page scaling, cropping, padding or perspective change); a mismatch raises a typed `CanvasMismatchError`. | P1 |
 | FR-001-15 | Text removal MUST be mask-limited: build a glyph mask inside the text-safe area, reconstruct only those pixels, and composite that crop back through the mask. Pixels outside the mask, including caption borders, balloon outlines/tails, logos and artwork, MUST be bit-identical to the input. | P1 |
 | FR-001-16 | Typesetting MUST clip drawn ink to the text-safe area so that no translation can paint over a border, balloon tail or surrounding page. A `render_page` path accepts text regions; the legacy `typeset_page` signature remains available as a compatibility wrapper. | P1 |
@@ -65,6 +65,7 @@ pixels outside explicit text-safe regions stay untouched (Constitution XI).
 - **AC-001-11** (FR-001-07, FR-001-15): **Given** a synthetic balloon with a black outline, tail and text on white, **When** the page is cleaned, **Then** every changed pixel lies inside the text-safe box, and the outline, tail and all pixels outside the box are bit-identical to the input.
 - **AC-001-12** (FR-001-08, FR-001-14, FR-001-16): **Given** a long translation in a small balloon, **When** the page is rendered, **Then** the output shape equals the input shape and no ink pixel lies outside the text-safe box.
 - **AC-001-13** (FR-001-14): **Given** JPEG, PNG and WebP pages of the same dimensions, **When** each is cleaned and rendered, **Then** every output has the same height and width as its input.
+- **AC-001-14** (FR-001-07, FR-001-13, FR-001-15): **Given** a caption whose original glyph extends slightly beyond the detector box or mask, **When** regions are detected and the page is cleaned, **Then** the text-safe box covers the complete glyph, cleaning removes all of its ink, and the caption border, outline and artwork stay bit-identical.
 
 ## 6. Out of scope
 - HTTP, persistence and jobs (spec 002).
@@ -72,7 +73,7 @@ pixels outside explicit text-safe regions stay untouched (Constitution XI).
 - Per-bubble styling options, style inference and the bundled comic font (spec 005). `typeset` accepts a style object whose defaults equal the legacy behavior. Fidelity (text-safe boxes, mask-limited cleaning and a locked canvas) is **in scope** for 001 under Constitution XI.
 
 ## 7. Open questions
-- [ ] Does `comic-text-segmenter.pt` produce `results.masks`? If it does, should cleaning use the segmentation masks instead of keras-ocr (which would let us drop TensorFlow)? *Evaluate in T-001-02. Default: keep keras-ocr for parity. The sample page is now supplied, so this task is unblocked.*
+- [x] Does `comic-text-segmenter.pt` produce `results.masks`? If it does, should cleaning use the segmentation masks instead of keras-ocr (which would let us drop TensorFlow)? *Resolved 2027-01-01 in T-001-02: yes. The model is a segmentation model (`task=segment`, one class `text_comic`) and returns full-resolution masks. On `samples/local/02-404.jpg` at `conf=0.25` it finds 4 boxes and 4 masks, all excluding the balloon outline, tail and logo. Masks are used for region polygons and safe boxes; keras-ocr stays for glyph-level cleaning because a region mask covers the whole text interior, not individual glyphs. Evidence: local overlay `samples/local/001-spike-masks.png` (not committed).*
 - [ ] Default reading direction: right-to-left (manga) or left-to-right? *Default: configurable, LTR.*
 
 ## 8. Changelog
@@ -84,3 +85,5 @@ pixels outside explicit text-safe regions stay untouched (Constitution XI).
 | 2026-12-13 | Plan contracts completed while writing the tests: `model_path`/`embedder` are passed in (pipeline reads no settings), OCR retry knobs and transient/permanent error types, row-based reading order |
 | 2026-12-13 | Tasks reordered: sample pages are not yet available, so T-001-02 is deferred (it must precede T-001-12) and unit-test fixtures are synthetic |
 | 2027-01-01 | Added Constitution XI fidelity requirements: text regions with safe areas (FR-001-13), canvas lock/no generation (FR-001-14), mask-limited cleaning (FR-001-15) and clipped rendering (FR-001-16) |
+| 2027-01-01 | Resolved YOLO mask question in T-001-02: masks exist and drive region geometry; keras-ocr remains for glyph masks |
+| 2027-01-02 | Clarified FR-001-13 and added AC-001-14: safe boxes must cover clipped source glyphs so cleaning leaves no source-text residue (T-001-22) |
